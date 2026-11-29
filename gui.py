@@ -332,9 +332,16 @@ class LitioOptionlessWindow(QMainWindow):
         ov = QFrame(self); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("background-color: rgba(12, 10, 18, 220);")
         card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(720, 430); card.move((self.width() - 720) // 2, (self.height() - 430) // 2)
         cl = QVBoxLayout(card); cl.setContentsMargins(24, 20, 24, 20); cl.setSpacing(14)
-        hdr = QLabel("Orbit-Ring konfigurieren"); hdr.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC; background: transparent;"); cl.addWidget(hdr)
-        slots = copy.deepcopy(self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
-        while len(slots) < 8: slots.append({"icon": "•", "label": "", "action": ""})
+        top_o = QHBoxLayout(); hdr = QLabel("Orbit-Ring:"); hdr.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC; background: transparent;"); top_o.addWidget(hdr)
+        op_cb = QComboBox(); op_cb.addItems(list(self.config["profiles"].keys())); op_cb.setCurrentText(self.prof_combo.currentText()); top_o.addWidget(op_cb)
+        tpl_cb = QComboBox(); tpl_cb.addItem("Vorlage laden..."); [tpl_cb.addItem(k) for k in orbit_ring.ORBIT_TEMPLATES]; top_o.addWidget(tpl_cb)
+        rst_b = QPushButton("Global nutzen"); rst_b.setObjectName("SecondaryBtn"); top_o.addWidget(rst_b); cl.addLayout(top_o)
+        def _get_slots(pn):
+            raw = self.config["profiles"].get(pn, {}).get("orbit_ring") if pn != "Global (Standard)" else self.config.get("orbit_ring")
+            s = copy.deepcopy(raw if raw else self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
+            while len(s) < 8: s.append({"icon": "•", "label": "", "action": ""})
+            return s
+        slots = _get_slots(op_cb.currentText())
         body = QHBoxLayout(); body.setSpacing(24)
         ctrl = QVBoxLayout(); ctrl.setSpacing(10)
         dirs = ["↑ Oben", "↗ Oben-Rechts", "→ Rechts", "↘ Unten-Rechts", "↓ Unten", "↙ Unten-Links", "← Links", "↖ Oben-Links"]
@@ -350,8 +357,19 @@ class LitioOptionlessWindow(QMainWindow):
         for lbl, sc in SUB_PRESET_SHORTCUTS: pre.addItem(lbl, sc)
         ctrl.addWidget(pre); ae = ShortcutRecorderEdit(); ae.setToolTip("Klicken und Tastenkombination drücken oder Befehl eingeben")
         init_act = next(iter(slots)).get("action", ""); ae.setText(init_act)
-        idx0 = pre.findData(init_act); pre.setCurrentIndex(idx0 if idx0 > 0 else 0)
-        ctrl.addWidget(ae); ctrl.addStretch()
+        ctrl.addWidget(ae)
+        clbl = QLabel("Mitte / Halten (ohne Bubble):"); clbl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); ctrl.addWidget(clbl)
+        crow = QHBoxLayout(); ce_cb = QComboBox(); [ce_cb.addItem(l, v) for l, v in [("Vorlage...", ""), ("Strg halten (Zoom)", "Control_L"), ("Leertaste (Verschieben)", "space"), ("Umschalt halten", "Shift_L"), ("Alt halten", "Alt_L")]]
+        ce = QLineEdit(); ce.setPlaceholderText("z. B. Control_L oder space")
+        init_c = self.config["profiles"].get(op_cb.currentText(), {}).get("orbit_center", "") if op_cb.currentText() != "Global (Standard)" else self.config.get("orbit_center", "")
+        ce.setText(init_c); ce_cb.currentIndexChanged.connect(lambda i: ce.setText(ce_cb.itemData(i)) if i > 0 else None)
+        crow.addWidget(ce_cb); crow.addWidget(ce); ctrl.addLayout(crow); ctrl.addStretch()
+        def _fill_presets(pn):
+            pre.blockSignals(True); pre.clear()
+            plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
+            for lbl, sc in plist: pre.addItem(lbl, sc)
+            idx = pre.findData(ae.text()); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
+        _fill_presets(op_cb.currentText())
         def _pick(i):
             dlbl.setText(f"Bubble {i+1}: {dirs[i]}")
             ie.blockSignals(True); le.blockSignals(True); ae.blockSignals(True)
@@ -365,8 +383,22 @@ class LitioOptionlessWindow(QMainWindow):
         pre.currentIndexChanged.connect(lambda i: ae.setText(pre.itemData(i)) if i > 0 else None)
         body.addLayout(ctrl, 1); cl.addLayout(body)
         br = QHBoxLayout(); br.addStretch()
+        def _reload_prof(pn):
+            slots[:] = _get_slots(pn); pad.slots = slots; pad.update(); _fill_presets(pn); _pick(pad.sel)
+            cv = self.config["profiles"].get(pn, {}).get("orbit_center", "") if pn != "Global (Standard)" else self.config.get("orbit_center", "")
+            ce.setText(cv); ce_cb.setCurrentIndex(0)
+        def _apply_tpl(idx):
+            if idx <= 0: return
+            slots[:] = copy.deepcopy(orbit_ring.ORBIT_TEMPLATES[tpl_cb.itemText(idx)]); pad.slots = slots; pad.update(); _pick(pad.sel); tpl_cb.setCurrentIndex(0)
+        def _reset_glob():
+            pn = op_cb.currentText()
+            if pn != "Global (Standard)": self.config["profiles"][pn].pop("orbit_ring", None); _reload_prof(pn)
+        op_cb.currentTextChanged.connect(_reload_prof); tpl_cb.currentIndexChanged.connect(_apply_tpl); rst_b.clicked.connect(_reset_glob)
         def _save():
-            self.config["orbit_ring"] = slots; json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
+            pn = op_cb.currentText()
+            if pn == "Global (Standard)": self.config["orbit_ring"] = slots; self.config["orbit_center"] = ce.text().strip()
+            else: self.config["profiles"][pn]["orbit_ring"] = slots; self.config["profiles"][pn]["orbit_center"] = ce.text().strip()
+            json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton("Orbit speichern"); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton("Abbrechen"); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)
         br.addWidget(cb); br.addWidget(sb); cl.addLayout(br); ov.show()

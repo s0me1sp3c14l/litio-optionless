@@ -2,7 +2,7 @@
 import os, sys, json, math, signal, threading
 from PyQt6.QtWidgets import QApplication, QWidget
 from PyQt6.QtCore import Qt, QPointF, QRectF, QTimer
-from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QCursor, QPainterPath
+from PyQt6.QtGui import QPainter, QRegion, QIcon, QColor, QPen, QBrush, QFont, QCursor, QPainterPath
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import haptic_mx4, litio_daemon
@@ -20,16 +20,41 @@ DEFAULT_SLOTS = [
     {"label": "Stumm", "icon": "🔇", "action": "XF86AudioMute"},
 ]
 
+def _find_icon_file(names):
+    for nm in names:
+        ic = QIcon.fromTheme(nm)
+        if not ic.isNull(): return ic
+        for base in ("/usr/share/icons/Papirus", "/usr/share/icons/Mint-Y", "/usr/share/icons/hicolor", "/var/lib/flatpak/exports/share/icons/hicolor"):
+            for sub in ("48x48/apps", "scalable/apps", "64x64/apps"):
+                for ext in (".svg", ".png"):
+                    fp = os.path.join(base, sub, nm + ext)
+                    if os.path.exists(fp): return QIcon(fp)
+    return QIcon()
+
+def _resolve_icon(wm, is_global):
+    if is_global or not wm:
+        return _find_icon_file(["linuxmint-logo", "distributor-logo", "ubuntu-logo", "fedora-logo-icon", "debian-logo", "archlinux-logo", "start-here"])
+    parts = [x.strip(" \"'") for x in wm.replace("-", ".").split(".") if x and x.strip(" \"'").lower() not in ("org", "com", "net", "io", "app", "desktop", "bin")]
+    key = (parts[-1] if parts else wm).lower()
+    ic = _find_icon_file([key, f"org.{key}.{key.capitalize()}", f"{key}-desktop"])
+    return ic if not ic.isNull() else QIcon.fromTheme("application-x-executable")
+
 class OrbitRingOverlay(QWidget):
-    def __init__(self, slots):
+    def __init__(self, slots, center_act="", app_icon=None):
         super().__init__()
-        self.slots, self.hovered = slots if slots else DEFAULT_SLOTS, -1
+        self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
+        self.app_icon = app_icon if app_icon else QIcon()
+        if self.center_act:
+            litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(440, 440)
         pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
         self.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         self.setMouseTracking(True)
+        outer = QRegion(16, 16, 408, 408, QRegion.RegionType.Ellipse)
+        inner = QRegion(146, 146, 148, 148, QRegion.RegionType.Ellipse)
+        self.setMask(outer.subtracted(inner))
 
     def _update_hover(self, gx, gy):
         dx, dy = (gx - self.x()) - 220, (gy - self.y()) - 220
@@ -37,6 +62,9 @@ class OrbitRingOverlay(QWidget):
         idx = int(((math.degrees(math.atan2(dy, dx)) + 90 + 22.5) % 360) // 45) % len(self.slots) if 78 <= dist <= 215 else -1
         if idx != self.hovered:
             self.hovered = idx
+            if self.center_act:
+                if idx == -1 and not self._c_held: litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
+                elif idx >= 0 and self._c_held: litio_daemon.execute_action(self.center_act, 3, False); self._c_held = False
             if idx >= 0: threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
             self.update()
 
@@ -48,6 +76,13 @@ class OrbitRingOverlay(QWidget):
 
     def mouseMoveEvent(self, ev): self._update_hover(int(ev.globalPosition().x()), int(ev.globalPosition().y()))
     def mousePressEvent(self, ev): self.trigger_and_close() if (ev.button() == Qt.MouseButton.LeftButton and self.hovered >= 0) else QApplication.quit()
+    def wheelEvent(self, ev):
+        if getattr(self, "_c_held", False) and self.center_act:
+            up = ev.angleDelta().y() > 0
+            if self.center_act == "Control_L":
+                litio_daemon.subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+plus" if up else "ctrl+minus"])
+            else:
+                litio_daemon.subprocess.Popen(["xdotool", "click", "4" if up else "5"])
     def keyPressEvent(self, ev):
         if ev.key() == Qt.Key.Key_Escape: QApplication.quit()
 
@@ -57,6 +92,7 @@ class OrbitRingOverlay(QWidget):
         hole = QPainterPath(); hole.addEllipse(QPointF(220, 220), 76, 76)
         p.setPen(QPen(QColor(147, 51, 234, 120), 2)); p.setBrush(QBrush(QColor(20, 18, 26, 210)))
         p.drawPath(ring.subtracted(hole))
+
         for i, item in enumerate(self.slots):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 140, 220 + math.sin(rad) * 140
@@ -89,15 +125,73 @@ class OrbitVisualPad(QWidget):
             p.drawText(QRectF(bx - 28, by - 21, 56, 22), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
             p.setFont(QFont("Sans", 7, QFont.Weight.Bold if act else QFont.Weight.Normal)); p.drawText(QRectF(bx - 30, by + 1, 60, 20), Qt.AlignmentFlag.AlignCenter, item.get("label", ""))
 
+def get_active_orbit_slots(cfg):
+    wm = litio_daemon.active_wm_class()
+    for name, pd in cfg.get("profiles", {}).items():
+        if name != "Global (Standard)" and (pd.get("orbit_ring") or pd.get("orbit_center")):
+            wms = [w.strip().lower() for w in pd.get("wm_classes", []) if w.strip()] or [name.lower()]
+            if any(w in wm for w in wms):
+                return pd.get("orbit_ring") or cfg.get("orbit_ring", DEFAULT_SLOTS), pd.get("orbit_center", ""), _resolve_icon(wm, False)
+    return cfg.get("orbit_ring", DEFAULT_SLOTS), cfg.get("orbit_center", ""), _resolve_icon(wm, True)
+
 if __name__ == "__main__":
     open(PID_FILE, "w").write(str(os.getpid()))
     app = QApplication(sys.argv)
     cfg = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
-    w = OrbitRingOverlay(cfg.get("orbit_ring", DEFAULT_SLOTS))
+    sl, ca, ic = get_active_orbit_slots(cfg)
+    w = OrbitRingOverlay(sl, ca, ic)
     signal.signal(signal.SIGUSR1, lambda *_: QTimer.singleShot(0, w.trigger_and_close))
     signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, QApplication.quit))
     t = QTimer(); t.timeout.connect(lambda: w._update_hover(QCursor.pos().x(), QCursor.pos().y())); t.start(25)
     w.show(); w.activateWindow()
     try: sys.exit(app.exec())
     finally:
+        if getattr(w, "_c_held", False) and w.center_act: litio_daemon.execute_action(w.center_act, 3, False)
         if os.path.exists(PID_FILE): os.remove(PID_FILE)
+
+ORBIT_TEMPLATES = {
+    "Standard (System & Medien)": DEFAULT_SLOTS,
+    "Inkscape-Werkzeuge": [
+        {"icon": "↖️", "label": "Auswahl", "action": "s"},
+        {"icon": "✒️", "label": "Bezier", "action": "b"},
+        {"icon": "🖌️", "label": "Kalligrafie", "action": "c"},
+        {"icon": "✏️", "label": "Freihand", "action": "p"},
+        {"icon": "🎯", "label": "Knoten", "action": "n"},
+        {"icon": "🔤", "label": "Text", "action": "t"},
+        {"icon": "💧", "label": "Pipette", "action": "d"},
+        {"icon": "🖼️", "label": "Seite einpassen", "action": "5"},
+    ],
+    "Grafik & Brushes": [
+        {"icon": "🖌️", "label": "Pinsel", "action": "p"},
+        {"icon": "🧽", "label": "Radierer", "action": "e"},
+        {"icon": "🪣", "label": "Füllen", "action": "g"},
+        {"icon": "💧", "label": "Pipette", "action": "o"},
+        {"icon": "↩️", "label": "Rückgängig", "action": "Ctrl+z"},
+        {"icon": "↪️", "label": "Wiederholen", "action": "Ctrl+y"},
+        {"icon": "➕", "label": "Zoom +", "action": "Ctrl+plus"},
+        {"icon": "➖", "label": "Zoom -", "action": "Ctrl+minus"},
+    ],
+}
+
+APP_ORBIT_PRESETS = {
+    "inkscape": [
+        ("Benutzerdefiniert ...", ""),
+        ("Auswahl-Werkzeug (S)", "s"),
+        ("Knoten-Werkzeug (N)", "n"),
+        ("Bezier-Stift (B)", "b"),
+        ("Kalligrafie-Pinsel (C)", "c"),
+        ("Freihand-Linie (P)", "p"),
+        ("Text-Werkzeug (T)", "t"),
+        ("Pipette (D)", "d"),
+        ("Rechteck (R)", "r"),
+        ("Ellipse / Kreis (E)", "e"),
+        ("Seite einpassen (5)", "5"),
+        ("100% Zoom (1)", "1"),
+        ("Duplizieren (Strg+D)", "Ctrl+d"),
+        ("Gruppieren (Strg+G)", "Ctrl+g"),
+        ("Gruppierung aufheben (Strg+Umschalt+G)", "Ctrl+Shift+g"),
+        ("Pfad vereinigen (Strg++)", "Ctrl+plus"),
+        ("Pfad Differenz (Strg+-)", "Ctrl+minus"),
+        ("Rückgängig (Strg+Z)", "Ctrl+z"),
+    ]
+}

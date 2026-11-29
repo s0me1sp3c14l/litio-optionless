@@ -61,11 +61,10 @@ def execute_action(sc, step=3, pressed=True):
         pid_f = "/tmp/litio_orbit.pid"
         if pressed:
             if os.path.exists(pid_f):
-                try: os.kill(int(open(pid_f).read().strip()), signal.SIGTERM)
-                except Exception: pass
-                return
+                try: os.kill(int(open(pid_f).read().strip()), signal.SIGTERM); return
+                except Exception: os.remove(pid_f)
             execute_action._orb_t0 = time.monotonic()
-            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py")])
+            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py")], stderr=open("/tmp/litio_orbit.log", "w"))
         elif os.path.exists(pid_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
             try: os.kill(int(open(pid_f).read().strip()), signal.SIGUSR1)
             except Exception: pass
@@ -85,16 +84,21 @@ def execute_action(sc, step=3, pressed=True):
 
 class LitioDaemon:
     def __init__(self):
-        ensure_config(); self.m_ctrl = mouse.Controller(); self.gest_starts, self.last_tap, self.gest_fired = {}, {}, {}
+        ensure_config(); self.m_ctrl = mouse.Controller(); self.gest_starts, self.last_tap, self.gest_fired, self.slot_sc, self.last_prof = {}, {}, {}, {}, None
     def get_profile(self):
         cfg = json.load(open(PROFILES_FILE, encoding="utf-8")); wm = active_wm_class()
+        gl = cfg.get("profiles", {}).get("Global (Standard)", {})
+        if ("orbit_ring" in wm or "litio" in wm) and self.last_prof and self.last_prof in cfg.get("profiles", {}):
+            return cfg, cfg["profiles"][self.last_prof], gl
         for name, pd in cfg.get("profiles", {}).items():
             if name != "Global (Standard)" and any(c in wm for c in pd.get("wm_classes", [])):
-                return cfg, pd, cfg["profiles"].get("Global (Standard)", {})
-        gl = cfg.get("profiles", {}).get("Global (Standard)", {}); return cfg, gl, gl
+                self.last_prof = name; return cfg, pd, gl
+        self.last_prof = None; return cfg, gl, gl
     def handle_slot(self, slot, pressed):
         print("SLOT:", slot, pressed, flush=True)
-        cfg, pd, gl = self.get_profile(); sc = pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, "")
+        cfg, pd, gl = self.get_profile()
+        if pressed: sc = pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, ""); self.slot_sc[slot] = sc
+        else: sc = self.slot_sc.pop(slot, pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, ""))
         if sc == "gesture_mode":
             gcfg = (pd.get("gestures", {}).get(slot) if pd.get("gestures", {}).get(slot) else None) or gl.get("gestures", {}).get(slot) or {}
             if pressed:
