@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt, QPointF, QRectF, QTimer
 from PyQt6.QtGui import QPainter, QRegion, QIcon, QColor, QPen, QBrush, QFont, QCursor, QPainterPath
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import haptic_mx4, litio_daemon
+import haptic_mx4, litio_daemon, i18n
 
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
 PID_FILE = "/tmp/litio_orbit.pid"
@@ -103,7 +103,7 @@ class OrbitRingOverlay(QWidget):
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 15))
             p.drawText(QRectF(bx - 36, by - 27, 72, 28), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
             p.setFont(QFont("Sans", 8, QFont.Weight.Bold if act else QFont.Weight.Normal))
-            p.drawText(QRectF(bx - 38, by + 4, 76, 22), Qt.AlignmentFlag.AlignCenter, item.get("label", ""))
+            p.drawText(QRectF(bx - 38, by + 4, 76, 22), Qt.AlignmentFlag.AlignCenter, i18n.tr(item.get("label", "")))
 
 class OrbitVisualPad(QWidget):
     def __init__(self, slots, on_pick):
@@ -123,7 +123,7 @@ class OrbitVisualPad(QWidget):
             p.setPen(QPen(QColor("#E9D5FF" if act else "#581C87"), 2.5 if act else 1.5)); p.setBrush(QBrush(QColor("#9333EA" if act else "#231E30")))
             p.drawEllipse(QPointF(bx, by), 31, 31); p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 12))
             p.drawText(QRectF(bx - 28, by - 21, 56, 22), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
-            p.setFont(QFont("Sans", 7, QFont.Weight.Bold if act else QFont.Weight.Normal)); p.drawText(QRectF(bx - 30, by + 1, 60, 20), Qt.AlignmentFlag.AlignCenter, item.get("label", ""))
+            p.setFont(QFont("Sans", 7, QFont.Weight.Bold if act else QFont.Weight.Normal)); p.drawText(QRectF(bx - 30, by + 1, 60, 20), Qt.AlignmentFlag.AlignCenter, i18n.tr(item.get("label", "")))
 
 def get_active_orbit_slots(cfg):
     wm = litio_daemon.active_wm_class()
