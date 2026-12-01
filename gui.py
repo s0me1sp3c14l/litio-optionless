@@ -244,7 +244,7 @@ class LitioOptionlessWindow(QMainWindow):
         self.config = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {"language": "de", "profiles": {"Global (Standard)": {"buttons": {}}}}
         self.connected = query_connected_mice(self.devices); self.active_dev = next(iter(self.connected), {"name": "MX Master 4", "conn": tr("Keine"), "battery": 0}); self.current_profile, self.current_slot = "Global (Standard)", "gesture_click"
         if subprocess.run(["pgrep", "-f", "[l]ogimx_daemon.py"], stdout=subprocess.DEVNULL).returncode != 0:
-            subprocess.Popen(["python3", "-u", os.path.join(APP_DIR, "litio_daemon.py")], env={**os.environ, "DISPLAY": os.environ.get("DISPLAY", ":0")}, stdout=open("/tmp/litio.log", "w"), stderr=subprocess.STDOUT)
+            QTimer.singleShot(450, ensure_daemon_running)
         self.root_stack = QStackedWidget(); self.setCentralWidget(self.root_stack)
         self.root_stack.addWidget(self.build_picker_screen()); self.root_stack.addWidget(self.build_config_screen()); self.setup_tray()
         self.open_device(next(iter(self.connected))) if len(self.connected) == 1 else self.root_stack.setCurrentIndex(0)
@@ -669,7 +669,7 @@ class LitioOptionlessWindow(QMainWindow):
         open("/tmp/logid_new.cfg", "w").write("devices: (\n" + ",\n".join(blocks) + "\n);\n")
         subprocess.run(["pkexec", "bash", "-c", "cp /tmp/logid_new.cfg /etc/logid.cfg && systemctl restart logid"])
         subprocess.run(["pkill", "-f", "[l]itio_daemon.py"], stderr=subprocess.DEVNULL)
-        subprocess.Popen(["python3", "-u", os.path.join(APP_DIR, "litio_daemon.py")], env={**os.environ, "DISPLAY": os.environ.get("DISPLAY", ":0")}, stdout=open("/tmp/litio.log", "w"), stderr=subprocess.STDOUT)
+        QTimer.singleShot(450, ensure_daemon_running)
         haptic_mx4.set_smartshift(True, thr); self.show_toast(tr("✓ Gespeichert! Profile aktiv"))
     def setup_tray(self):
         self.tray = QSystemTrayIcon(QIcon("/opt/ai-workspace/litio-optionless/litio-icon.svg"), self); self.tray.setToolTip("LITIO"); m = QMenu(); m.addAction(tr("Öffnen"), self.showNormal); m.addAction(tr("Beenden"), QApplication.instance().quit); self.tray.setContextMenu(m)
