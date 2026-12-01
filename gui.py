@@ -211,7 +211,7 @@ class MouseVisualWidget(QWidget):
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
     def __init__(self):
-        super().__init__()
+        super().__init__(); ensure_daemon_running()
         self.setWindowTitle("Litio Optionless"); self.setWindowIcon(QIcon("/opt/ai-workspace/litio-optionless/litio-icon.svg")); self.setFixedSize(1080, 700)
         self.devices = json.load(open(DEVICES_FILE, encoding="utf-8")) if os.path.exists(DEVICES_FILE) else {"MX Master 3S": {"logid_name": "MX Master 3S", "cids": {"gesture": "0xc3", "back": "0x53", "forward": "0x56", "middle": "0x52", "mode_shift": "0xd7"}}}
         os.makedirs(CONFIG_DIR, exist_ok=True); ensure_config()
@@ -447,7 +447,7 @@ class LitioOptionlessWindow(QMainWindow):
         self.tq_slider = QSlider(Qt.Orientation.Horizontal); self.tq_slider.setRange(10, 100); self.tq_slider.setValue(tq_val)
         self.tq_slider.valueChanged.connect(lambda v: self.tq_lbl.setText(tr("Scrollrad-Widerstand (Raster-Drehmoment): {v}%").format(v=v))); cl.addWidget(self.tq_slider)
         self.inv_scroll_cb = QCheckBox(tr("Natürliches Scrollen (Scrollrad-Richtung invertieren)")); self.inv_scroll_cb.setChecked(bool(self.config.get("invert_scroll", False))); cl.addWidget(self.inv_scroll_cb)
-        self.hw_btn = QPushButton(tr("Einstellungen übernehmen & in Hardware schreiben")); self.hw_btn.setObjectName("AccentBtn"); self.hw_btn.clicked.connect(self.apply_hw); cl.addWidget(self.hw_btn); cl.addStretch(); l.addWidget(c); return p
+        self.hw_btn = QPushButton(tr("Einstellungen übernehmen & in Hardware schreiben").replace("&", "&&")); self.hw_btn.setObjectName("AccentBtn"); self.hw_btn.clicked.connect(self.apply_hw); cl.addWidget(self.hw_btn); cl.addStretch(); l.addWidget(c); return p
     def build_profiles_tab(self):
         p = QWidget(); l = QVBoxLayout(p); l.setContentsMargins(28, 24, 28, 24); c = QFrame(); c.setObjectName("Card"); cl = QVBoxLayout(c); cl.setContentsMargins(24, 22, 24, 22); cl.setSpacing(14)
         h = QLabel(tr("Anwendungs-Profile & Import / Export")); h.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC;"); cl.addWidget(h)
@@ -590,6 +590,7 @@ class LitioOptionlessWindow(QMainWindow):
                 if isinstance(v, dict) and "buttons" in v: self.config["profiles"][k] = v
             self._sync_profiles_ui()
     def apply_hw(self):
+        ensure_daemon_running()
         dpi = self.dpi_slider.value(); thr = self.ss_slider.value(); tq = self.tq_slider.value(); inv = self.inv_scroll_cb.isChecked()
         tq_hw = max(25, min(255, int(tq * 2.55)))
         self.config["dpi"] = dpi; self.config["invert_scroll"] = inv; self.config["smartshift"] = {"on": True, "threshold": thr, "torque": tq}
@@ -604,7 +605,7 @@ class LitioOptionlessWindow(QMainWindow):
         subprocess.run(["pkexec", "bash", "-c", "cp /tmp/logid_new.cfg /etc/logid.cfg && systemctl restart logid"])
         subprocess.run(["pkill", "-f", "[l]itio_daemon.py"], stderr=subprocess.DEVNULL)
         subprocess.Popen(["python3", "-u", os.path.join(APP_DIR, "litio_daemon.py")], env={**os.environ, "DISPLAY": os.environ.get("DISPLAY", ":0")}, stdout=open("/tmp/litio.log", "w"), stderr=subprocess.STDOUT)
-        self.hw_btn.setText("✓ Gespeichert & Profile aktiv"); QTimer.singleShot(3000, lambda: self.hw_btn.setText(tr("Einstellungen übernehmen & in Hardware schreiben")))
+        self.hw_btn.setText("✓ Gespeichert & Profile aktiv"); QTimer.singleShot(3000, lambda: self.hw_btn.setText(tr("Einstellungen übernehmen & in Hardware schreiben").replace("&", "&&")))
     def setup_tray(self):
         self.tray = QSystemTrayIcon(QIcon("/opt/ai-workspace/litio-optionless/litio-icon.svg"), self); self.tray.setToolTip("LITIO"); m = QMenu(); m.addAction(tr("Öffnen"), self.showNormal); m.addAction(tr("Beenden"), QApplication.instance().quit); self.tray.setContextMenu(m)
         self.tray.activated.connect(lambda r: (self.showNormal(), self._center_on_screen(), self.raise_(), self.activateWindow()) if r in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)

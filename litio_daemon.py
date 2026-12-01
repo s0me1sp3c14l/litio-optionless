@@ -153,8 +153,22 @@ def run():
                 except OSError: known.pop(dev.path, None)
         except Exception: known.clear(); time.sleep(0.5)
 
+def _watch_suspend(lock_fh):
+    prev_diff = time.time() - time.monotonic()
+    while True:
+        time.sleep(2.0)
+        cur_diff = time.time() - time.monotonic()
+        if abs(cur_diff - prev_diff) > 4.0:
+            print("System-Resume erkannt -> Daemon wird in 2.5s frisch neu gestartet...", flush=True)
+            time.sleep(2.5)
+            try: lock_fh.close()
+            except Exception: pass
+            os.execv(sys.executable, [sys.executable, "-u"] + sys.argv)
+        prev_diff = cur_diff
+
 if __name__ == "__main__":
     import fcntl; _lk = open("/tmp/litio_daemon.lock", "w")
     try: fcntl.flock(_lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: sys.exit(0)
+    threading.Thread(target=_watch_suspend, args=(_lk,), daemon=True).start()
     run()
