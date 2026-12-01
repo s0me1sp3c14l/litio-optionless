@@ -155,9 +155,9 @@ class OrbitRingOverlay(QWidget):
             p.setBrush(QBrush(QColor("#9333EA" if act else "#221C30")))
             p.drawEllipse(QPointF(bx, by), 50 if act else 45, 50 if act else 45)
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 20 if act else 18))
-            p.drawText(QRectF(bx - 42, by - 36, 84, 34), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
+            p.drawText(QRectF(bx - 45, by - 34, 90, 36), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
             p.setPen(QColor("#FFFFFF" if act else "#EDE8F5")); p.setFont(QFont("Sans", 8, QFont.Weight.Bold if act else QFont.Weight.DemiBold))
-            p.drawText(QRectF(bx - 41, by + 1, 82, 34), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, i18n.tr(item.get("label", "")))
+            p.drawText(QRectF(bx - 41, by + 4, 82, 32), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, i18n.tr(item.get("label", "")))
 
 class OrbitVisualPad(QWidget):
     def __init__(self, slots, on_pick):
@@ -180,9 +180,9 @@ class OrbitVisualPad(QWidget):
             p.setBrush(QBrush(QColor("#9333EA" if act else "#231E30")))
             p.drawEllipse(QPointF(bx, by), 36 if act else 33, 36 if act else 33)
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 15))
-            p.drawText(QRectF(bx - 30, by - 27, 60, 24), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
+            p.drawText(QRectF(bx - 33, by - 25, 66, 26), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
             p.setPen(QColor("#FFFFFF" if act else "#EDE8F5")); p.setFont(QFont("Sans", 7, QFont.Weight.Bold if act else QFont.Weight.Normal))
-            p.drawText(QRectF(bx - 30, by + 1, 60, 26), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, i18n.tr(item.get("label", "")))
+            p.drawText(QRectF(bx - 30, by + 3, 60, 24), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, i18n.tr(item.get("label", "")))
 
 def get_active_orbit_slots(cfg):
     wm = litio_daemon.active_wm_class()
