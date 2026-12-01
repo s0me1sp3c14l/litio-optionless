@@ -386,10 +386,14 @@ class LitioOptionlessWindow(QMainWindow):
         ctrl = QVBoxLayout(); ctrl.setSpacing(10)
         dirs = [tr("↑ Oben"), tr("↗ Oben-Rechts"), tr("→ Rechts"), tr("↘ Unten-Rechts"), tr("↓ Unten"), tr("↙ Unten-Links"), tr("← Links"), tr("↖ Oben-Links")]
         dlbl = QLabel(f"Bubble 1: {tr('↑ Oben')}"); dlbl.setStyleSheet("color: #E8E3F2; font-weight: 600; background: transparent;"); ctrl.addWidget(dlbl)
-        r_top = QHBoxLayout(); ic_cb = QComboBox(); ic_cb.setFixedWidth(64)
-        for ic in ["📋", "📥", "✂️", "↩️", "⏯", "⏭", "⏮", "🔇", "🔊", "🖥", "🗔", "🔒", "⚡", "🔍", "📁", "🌐", "🎨", "⚙️", "★"]: ic_cb.addItem(ic)
-        ie = QLineEdit(next(iter(slots)).get("icon", "•")); ie.setFixedWidth(44); ie.setPlaceholderText("Icon")
-        ic_cb.currentTextChanged.connect(ie.setText); r_top.addWidget(ic_cb)
+        r_top = QHBoxLayout(); ic_cb = QComboBox(); ic_cb.setFixedWidth(78)
+        for vk, vlbl in orbit_ring.VEC_ICONS:
+            pm = QPixmap(22, 22); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+            orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 22, 22), vk, QColor("#E9D5FF"), 16); qp.end()
+            ic_cb.addItem(QIcon(pm), "", vk); ic_cb.setItemData(ic_cb.count()-1, vlbl, Qt.ItemDataRole.ToolTipRole)
+        for ic in ["📋", "📥", "✂️", "↩️", "⏯", "⏭", "⏮", "🔇", "🔊", "🖥", "🗔", "🔒", "⚡", "🔍", "📁", "🌐", "🎨", "⚙️", "★"]: ic_cb.addItem(ic, ic)
+        ie = QLineEdit(next(iter(slots)).get("icon", "•")); ie.setFixedWidth(74); ie.setPlaceholderText("Icon")
+        ic_cb.currentIndexChanged.connect(lambda idx: ie.setText(ic_cb.itemData(idx) or ic_cb.itemText(idx))); r_top.addWidget(ic_cb)
         le = QLineEdit(next(iter(slots)).get("label", "")); le.setPlaceholderText(tr("Beschriftung"))
         r_top.addWidget(ie); r_top.addWidget(le); ctrl.addLayout(r_top)
         ic_cb.setToolTip(tr("Passendes Symbol aus der Liste wählen")); ie.setToolTip(tr("Eigenes Emoji oder Zeichen eingeben")); le.setToolTip(tr("Beschriftung der Bubble im Orbit-Ring"))

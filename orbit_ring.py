@@ -39,6 +39,42 @@ def _resolve_icon(wm, is_global):
     ic = _find_icon_file([key, f"org.{key}.{key.capitalize()}", f"{key}-desktop"])
     return ic if not ic.isNull() else QIcon.fromTheme("application-x-executable")
 
+VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","Einstellungen"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit")]
+
+def draw_orbit_icon(p, rect, icon_str, col, px=22):
+    if not str(icon_str).startswith("vec:"):
+        p.setPen(col); p.setFont(QFont("Sans", px)); p.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(icon_str or "•")); return
+    k = icon_str.split(":", 1)[1]; cx, cy, r = rect.center().x(), rect.center().y(), px * 0.56
+    p.save(); p.setBrush(Qt.BrushStyle.NoBrush); p.setPen(QPen(col, max(1.8, px * 0.1), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    if k in ("volume", "mute"):
+        p.drawPolygon([QPointF(cx-r*0.75,cy-r*0.3),QPointF(cx-r*0.35,cy-r*0.3),QPointF(cx+r*0.1,cy-r*0.72),QPointF(cx+r*0.1,cy+r*0.72),QPointF(cx-r*0.35,cy+r*0.3),QPointF(cx-r*0.75,cy+r*0.3)])
+        if k == "volume": p.drawArc(QRectF(cx-r*0.1,cy-r*0.42,r*0.65,r*0.84),-50*16,100*16); p.drawArc(QRectF(cx-r*0.25,cy-r*0.72,r*1.05,r*1.44),-50*16,100*16)
+        else: p.drawLine(QPointF(cx+r*0.35,cy-r*0.3),QPointF(cx+r*0.85,cy+r*0.3)); p.drawLine(QPointF(cx+r*0.85,cy-r*0.3),QPointF(cx+r*0.35,cy+r*0.3))
+    elif k == "mic": p.drawRoundedRect(QRectF(cx-r*0.26,cy-r*0.78,r*0.52,r*0.92),r*0.26,r*0.26); p.drawArc(QRectF(cx-r*0.54,cy-r*0.45,r*1.08,r*0.95),180*16,180*16); p.drawLine(QPointF(cx,cy+r*0.5),QPointF(cx,cy+r*0.85))
+    elif k == "display": p.drawRoundedRect(QRectF(cx-r*0.82,cy-r*0.65,r*1.64,r*1.05),3,3); p.drawLine(QPointF(cx,cy+r*0.4),QPointF(cx,cy+r*0.75)); p.drawLine(QPointF(cx-r*0.4,cy+r*0.75),QPointF(cx+r*0.4,cy+r*0.75))
+    elif k == "network": p.drawArc(QRectF(cx-r*0.85,cy-r*0.55,r*1.7,r*1.5),40*16,100*16); p.drawArc(QRectF(cx-r*0.52,cy-r*0.22,r*1.04,r*0.95),40*16,100*16); p.setBrush(col); p.drawEllipse(QPointF(cx,cy+r*0.48),r*0.12,r*0.12)
+    elif k == "bluetooth":
+        pts = [QPointF(cx-r*0.35,cy-r*0.38),QPointF(cx+r*0.38,cy+r*0.38),QPointF(cx,cy+r*0.78),QPointF(cx,cy-r*0.78),QPointF(cx+r*0.38,cy-r*0.38),QPointF(cx-r*0.35,cy+r*0.38)]
+        for a, b in zip(pts, pts[1:]): p.drawLine(a, b)
+    elif k == "power": p.drawArc(QRectF(cx-r*0.72,cy-r*0.72,r*1.44,r*1.44),125*16,290*16); p.drawLine(QPointF(cx,cy-r*0.82),QPointF(cx,cy-r*0.1))
+    elif k == "updates": p.drawArc(QRectF(cx-r*0.72,cy-r*0.72,r*1.44,r*1.44),30*16,290*16); p.drawLine(QPointF(cx+r*0.62,cy-r*0.35),QPointF(cx+r*0.62,cy-r*0.72)); p.drawLine(QPointF(cx+r*0.62,cy-r*0.35),QPointF(cx+r*0.26,cy-r*0.35))
+    elif k in ("settings", "brightness"):
+        p.drawEllipse(QPointF(cx,cy),r*0.34,r*0.34)
+        for a in range(0,360,45): rd=math.radians(a); p.drawLine(QPointF(cx+math.cos(rd)*r*0.54,cy+math.sin(rd)*r*0.54),QPointF(cx+math.cos(rd)*r*0.8,cy+math.sin(rd)*r*0.8))
+    elif k == "copy": p.drawRoundedRect(QRectF(cx-r*0.2,cy-r*0.2,r*0.85,r*0.95),2,2); p.drawLine(QPointF(cx-r*0.55,cy+r*0.45),QPointF(cx-r*0.55,cy-r*0.65)); p.drawLine(QPointF(cx-r*0.55,cy-r*0.65),QPointF(cx+r*0.35,cy-r*0.65))
+    elif k == "paste": p.drawRoundedRect(QRectF(cx-r*0.58,cy-r*0.52,r*1.16,r*1.32),3,3); p.drawRoundedRect(QRectF(cx-r*0.28,cy-r*0.74,r*0.56,r*0.32),2,2)
+    elif k == "cut": p.drawEllipse(QPointF(cx-r*0.42,cy+r*0.45),r*0.24,r*0.24); p.drawEllipse(QPointF(cx+r*0.42,cy+r*0.45),r*0.24,r*0.24); p.drawLine(QPointF(cx-r*0.26,cy+r*0.26),QPointF(cx+r*0.45,cy-r*0.68)); p.drawLine(QPointF(cx+r*0.26,cy+r*0.26),QPointF(cx-r*0.45,cy-r*0.68))
+    elif k == "undo": p.drawArc(QRectF(cx-r*0.55,cy-r*0.35,r*1.2,r*1.1),0*16,180*16); p.drawLine(QPointF(cx-r*0.55,cy-r*0.35),QPointF(cx-r*0.82,cy-r*0.08)); p.drawLine(QPointF(cx-r*0.55,cy-r*0.35),QPointF(cx-r*0.28,cy-r*0.08))
+    elif k == "play": p.drawPolygon([QPointF(cx-r*0.65,cy-r*0.55),QPointF(cx-r*0.05,cy),QPointF(cx-r*0.65,cy+r*0.55)]); p.drawLine(QPointF(cx+r*0.25,cy-r*0.52),QPointF(cx+r*0.25,cy+r*0.52)); p.drawLine(QPointF(cx+r*0.62,cy-r*0.52),QPointF(cx+r*0.62,cy+r*0.52))
+    elif k in ("next", "prev"): s = 1 if k == "next" else -1; p.drawPolygon([QPointF(cx-s*r*0.55,cy-r*0.55),QPointF(cx+s*r*0.25,cy),QPointF(cx-s*r*0.55,cy+r*0.55)]); p.drawLine(QPointF(cx+s*r*0.52,cy-r*0.52),QPointF(cx+s*r*0.52,cy+r*0.52))
+    elif k == "window": p.drawRoundedRect(QRectF(cx-r*0.75,cy-r*0.62,r*1.5,r*1.24),3,3); p.drawLine(QPointF(cx-r*0.75,cy-r*0.25),QPointF(cx+r*0.75,cy-r*0.25))
+    elif k == "lock": p.drawRoundedRect(QRectF(cx-r*0.55,cy-r*0.12,r*1.1,r*0.88),3,3); p.drawArc(QRectF(cx-r*0.34,cy-r*0.72,r*0.68,r*0.85),0*16,180*16)
+    elif k == "search": p.drawEllipse(QPointF(cx-r*0.15,cy-r*0.15),r*0.48,r*0.48); p.drawLine(QPointF(cx+r*0.2,cy+r*0.2),QPointF(cx+r*0.72,cy+r*0.72))
+    elif k == "folder": p.drawPolygon([QPointF(cx-r*0.75,cy-r*0.55),QPointF(cx-r*0.15,cy-r*0.55),QPointF(cx+r*0.05,cy-r*0.32),QPointF(cx+r*0.75,cy-r*0.32),QPointF(cx+r*0.75,cy+r*0.62),QPointF(cx-r*0.75,cy+r*0.62)])
+    elif k == "bolt": p.drawPolygon([QPointF(cx+r*0.15,cy-r*0.8),QPointF(cx-r*0.45,cy+r*0.08),QPointF(cx+r*0.02,cy+r*0.08),QPointF(cx-r*0.15,cy+r*0.8),QPointF(cx+r*0.45,cy-r*0.08),QPointF(cx-r*0.02,cy-r*0.08)])
+    else: p.drawEllipse(QPointF(cx,cy),r*0.65,r*0.65); p.drawEllipse(QPointF(cx,cy),r*0.18,r*0.18)
+    p.restore()
+
 def _get_system_accent():
     try:
         out = litio_daemon.subprocess.check_output(["gsettings", "get", "org.cinnamon.desktop.interface", "gtk-theme"], text=True, stderr=litio_daemon.subprocess.DEVNULL).strip().strip("'\"").lower()
@@ -184,8 +220,7 @@ class OrbitRingOverlay(QWidget):
             p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
             p.setBrush(QBrush(th["bub_act"] if act else QColor("#221C30")))
             p.drawEllipse(QPointF(bx, by), rb, rb)
-            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 23 if act else 21))
-            p.drawText(QRectF(bx - rb, by - rb, rb * 2, rb * 2), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
+            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "•"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
 
         if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
@@ -240,7 +275,7 @@ class OrbitVisualPad(QWidget):
         for i, item in enumerate(self.slots[:8]):
             rad = math.radians(i * 45 - 90); bx, by = 155 + math.cos(rad) * 102, 155 + math.sin(rad) * 102; act = (i == self.sel); rb = 36 if act else 33; b_pos.append((bx, by, rb, act, item))
             p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.2 if act else 1.4)); p.setBrush(QBrush(th["bub_act"] if act else QColor("#231E30"))); p.drawEllipse(QPointF(bx, by), rb, rb)
-            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 17 if act else 15)); p.drawText(QRectF(bx - rb, by - rb, rb * 2, rb * 2), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
+            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "•"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
         if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 7, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
         for bx, by, rb, act, item in b_pos:
@@ -280,14 +315,14 @@ if __name__ == "__main__":
 ORBIT_TEMPLATES = {
     "Standard (System & Medien)": DEFAULT_SLOTS,
     "Systemsteuerung": [
-        {"icon": "🔊", "label": "Audio", "action": "XF86AudioMute"},
-        {"icon": "🎙️", "label": "Mikrofon", "action": "mic_mute"},
-        {"icon": "🖥️", "label": "Bildschirme", "action": "sys_display"},
-        {"icon": "🌐", "label": "Netzwerk", "action": "sys_network"},
-        {"icon": "🔋", "label": "Energie", "action": "power_profile_cycle"},
-        {"icon": "🔄", "label": "Updates", "action": "sys_updates"},
-        {"icon": "📶", "label": "Bluetooth", "action": "sys_bluetooth"},
-        {"icon": "⚙️", "label": "Einstellungen", "action": "sys_settings"},
+        {"icon": "vec:volume", "label": "Audio", "action": "XF86AudioMute"},
+        {"icon": "vec:mic", "label": "Mikrofon", "action": "mic_mute"},
+        {"icon": "vec:display", "label": "Bildschirme", "action": "sys_display"},
+        {"icon": "vec:network", "label": "Netzwerk", "action": "sys_network"},
+        {"icon": "vec:power", "label": "Energie", "action": "power_profile_cycle"},
+        {"icon": "vec:updates", "label": "Updates", "action": "sys_updates"},
+        {"icon": "vec:bluetooth", "label": "Bluetooth", "action": "sys_bluetooth"},
+        {"icon": "vec:settings", "label": "Einstellungen", "action": "sys_settings"},
     ],
     "Inkscape-Werkzeuge": [
         {"icon": "↖️", "label": "Auswahl", "action": "s"},
