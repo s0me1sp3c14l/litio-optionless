@@ -163,5 +163,9 @@
   "Helligkeit runter": "Brightness Down",
   "Helligkeit (Rad)": "Brightness (Wheel)",
   "Bildschirme (Rad)": "Displays (Wheel)",
-  "Bildschirmeinstellungen (Rad)": "Display Settings (Wheel)"
+  "Bildschirmeinstellungen (Rad)": "Display Settings (Wheel)",
+  "Audio": "Audio",
+  "Mikrofon": "Microphone",
+  "Energie": "Power",
+  "Updates": "Updates"
 }

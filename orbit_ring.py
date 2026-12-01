@@ -141,7 +141,7 @@ class OrbitRingOverlay(QWidget):
             }[kind]
             arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((glow, 26), (edge, 20), (core, 14), (hi, 3)):
+            for col_i, w_i in ((glow, 36), (edge, 28), (core, 20), (hi, 5)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 p.drawArc(arc_r, 270 * 16, span)
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 10, QFont.Weight.Bold))
@@ -209,12 +209,12 @@ if __name__ == "__main__":
 ORBIT_TEMPLATES = {
     "Standard (System & Medien)": DEFAULT_SLOTS,
     "Systemsteuerung": [
-        {"icon": "🔊", "label": "Audio (Rad: Vol)", "action": "XF86AudioMute"},
-        {"icon": "🎙️", "label": "Mikrofon (Rad)", "action": "mic_mute"},
-        {"icon": "🖥️", "label": "Bildschirme (Rad)", "action": "sys_display"},
+        {"icon": "🔊", "label": "Audio", "action": "XF86AudioMute"},
+        {"icon": "🎙️", "label": "Mikrofon", "action": "mic_mute"},
+        {"icon": "🖥️", "label": "Bildschirme", "action": "sys_display"},
         {"icon": "🌐", "label": "Netzwerk", "action": "sys_network"},
-        {"icon": "🔋", "label": "Energieprofil", "action": "power_profile_cycle"},
-        {"icon": "🔄", "label": "System-Updates", "action": "sys_updates"},
+        {"icon": "🔋", "label": "Energie", "action": "power_profile_cycle"},
+        {"icon": "🔄", "label": "Updates", "action": "sys_updates"},
         {"icon": "📶", "label": "Bluetooth", "action": "sys_bluetooth"},
         {"icon": "⚙️", "label": "Einstellungen", "action": "sys_settings"},
     ],
