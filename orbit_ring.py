@@ -141,9 +141,10 @@ class OrbitRingOverlay(QWidget):
             }[kind]
             arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((glow, 48), (edge, 38), (core, 28), (hi, 7)):
+            for col_i, w_i in ((glow, 42), (edge, 33), (core, 24), (hi, 6)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-                p.drawArc(arc_r, 270 * 16, span)
+                st_deg = (90 - max(0, self.hovered) * (360 / max(1, len(self.slots)))) % 360
+                p.drawArc(arc_r, int(round(st_deg * 16)), span)
             fnt = QFont("Sans", 25, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
             p.setPen(edge); p.drawText(QRectF(167, 196, 110, 50), Qt.AlignmentFlag.AlignCenter, f"{val}%")
             p.setPen(core); p.drawText(QRectF(165, 194, 110, 50), Qt.AlignmentFlag.AlignCenter, f"{val}%")
