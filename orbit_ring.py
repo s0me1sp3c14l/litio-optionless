@@ -54,7 +54,7 @@ class OrbitRingOverlay(QWidget):
         self.setMouseTracking(True)
         outer = QRegion(10, 10, 420, 420, QRegion.RegionType.Ellipse)
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
-        self.setMask(outer.subtracted(inner).united(QRegion(165, 194, 110, 52)))
+        self.setMask(outer.subtracted(inner).united(QRegion(152, 188, 136, 64)))
 
     def _update_hover(self, gx, gy):
         dx, dy = (gx - self.x()) - 220, (gy - self.y()) - 220
@@ -145,19 +145,30 @@ class OrbitRingOverlay(QWidget):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 st_deg = (90 - max(0, self.hovered) * (360 / max(1, len(self.slots)))) % 360
                 p.drawArc(arc_r, int(round(st_deg * 16)), span)
-            fnt = QFont("Sans", 25, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
-            p.setPen(edge); p.drawText(QRectF(167, 196, 110, 50), Qt.AlignmentFlag.AlignCenter, f"{val}%")
-            p.setPen(core); p.drawText(QRectF(165, 194, 110, 50), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+            fnt = QFont("Sans", 30, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
+            p.setPen(QColor("#0B0812"))
+            for dx_o, dy_o in ((-2,0),(2,0),(0,-2),(0,2),(-1,-1),(1,1),(-1,1),(1,-1)):
+                p.drawText(QRectF(152 + dx_o, 188 + dy_o, 136, 64), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(152, 188, 136, 64), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+        b_pos = []
         for i, item in enumerate(self.slots):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 145, 220 + math.sin(rad) * 145; act = (i == self.hovered)
+            rb = 50 if act else 45; b_pos.append((bx, by, rb, act, item))
             p.setPen(QPen(QColor("#F3E8FF" if act else "#7E22CE"), 2.8 if act else 1.8))
             p.setBrush(QBrush(QColor("#9333EA" if act else "#221C30")))
-            p.drawEllipse(QPointF(bx, by), 50 if act else 45, 50 if act else 45)
-            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 20 if act else 18))
-            p.drawText(QRectF(bx - 45, by - 34, 90, 36), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
-            p.setPen(QColor("#FFFFFF" if act else "#EDE8F5")); p.setFont(QFont("Sans", 8, QFont.Weight.Bold if act else QFont.Weight.DemiBold))
-            p.drawText(QRectF(bx - 41, by + 4, 82, 32), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, i18n.tr(item.get("label", "")))
+            p.drawEllipse(QPointF(bx, by), rb, rb)
+            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 23 if act else 21))
+            p.drawText(QRectF(bx - rb, by - rb, rb * 2, rb * 2), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
+
+        lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
+        for bx, by, rb, act, item in b_pos:
+            lbl = i18n.tr(item.get("label", "")); lr = QRectF(bx - 52, by + rb - 11, 104, 30)
+            p.setPen(QColor("#0B0812"))
+            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)):
+                p.drawText(lr.translated(dx_o, dy_o), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
+            p.setPen(QColor("#F3E8FF" if act else "#D8B4FE"))
+            p.drawText(lr, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
 
 class OrbitVisualPad(QWidget):
     def __init__(self, slots, on_pick):
