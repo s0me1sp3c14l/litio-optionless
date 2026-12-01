@@ -291,20 +291,7 @@ class OrbitRingOverlay(QWidget):
     def _sync_ratchet(self, enable, sync_now=False):
         if getattr(self, "_ratchet_forced", False) == enable: return
         self._ratchet_forced = enable
-        def _run():
-            try:
-                if enable:
-                    prev = haptic_mx4.get_smartshift()
-                    if prev: self._prev_ss = prev
-                    haptic_mx4.set_smartshift(True, 0)
-                else:
-                    prev = getattr(self, "_prev_ss", None)
-                    if prev: haptic_mx4.set_smartshift(raw_state=prev)
-                    else:
-                        ss = litio_daemon.ensure_config().get("smartshift", {})
-                        haptic_mx4.set_smartshift(ss.get("on", True), ss.get("threshold", 15))
-            except Exception: pass
-        _run() if sync_now else threading.Thread(target=_run, daemon=True).start()
+        haptic_mx4.queue_smartshift_cmd("lock" if enable else "restore")
 
     def closeEvent(self, ev): self._sync_ratchet(False); super().closeEvent(ev)
     def _update_hover(self, gx, gy):

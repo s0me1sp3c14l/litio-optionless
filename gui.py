@@ -670,7 +670,7 @@ class LitioOptionlessWindow(QMainWindow):
         subprocess.run(["pkexec", "bash", "-c", "cp /tmp/logid_new.cfg /etc/logid.cfg && systemctl restart logid"])
         subprocess.run(["pkill", "-f", "[l]itio_daemon.py"], stderr=subprocess.DEVNULL)
         QTimer.singleShot(450, ensure_daemon_running)
-        QTimer.singleShot(650, lambda t=thr: haptic_mx4.set_smartshift(True, t)); self.show_toast(tr("✓ Gespeichert! Profile aktiv"))
+        QTimer.singleShot(650, lambda t=thr: haptic_mx4.queue_smartshift_cmd("apply", True, t)); self.show_toast(tr("✓ Gespeichert! Profile aktiv"))
     def setup_tray(self):
         self.tray = QSystemTrayIcon(QIcon("/opt/ai-workspace/litio-optionless/litio-icon.svg"), self); self.tray.setToolTip("LITIO"); m = QMenu(); m.addAction(tr("Öffnen"), self.showNormal); m.addAction(tr("Beenden"), QApplication.instance().quit); self.tray.setContextMenu(m)
         self.tray.activated.connect(lambda r: (self.showNormal(), self._center_on_screen(), self.raise_(), self.activateWindow()) if r in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)

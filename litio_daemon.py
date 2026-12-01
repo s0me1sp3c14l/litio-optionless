@@ -56,7 +56,7 @@ def send_combo(sc):
 def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if not sc or sc in ("none", "gesture_mode"): return
     if sc == "smartshift_toggle" and pressed:
-        haptic_mx4.toggle_smartshift(); return
+        haptic_mx4.queue_smartshift_cmd("toggle"); return
     if sc == "orbit_ring":
         pid_f = "/tmp/litio_orbit.pid"
         if pressed:

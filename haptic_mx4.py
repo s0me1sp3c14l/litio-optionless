@@ -55,6 +55,53 @@ def _init_mx4(fd, slot):
         os.write(fd, bytes([0x11, slot, 0x0C, (3 << 4) | 0x0A, (frc >> 8) & 0xFF, frc & 0xFF]) + bytes(14))
         ss = _active_ss_cfg(); threading.Thread(target=lambda: (time.sleep(0.35), set_smartshift(ss.get("on", True), ss.get("threshold", 15))), daemon=True).start()
 
+SS_CMD_FILE = "/tmp/litio_ss.json"
+_saved_ss_before_lock = None
+
+def queue_smartshift_cmd(cmd, active=True, threshold=15):
+    try: json.dump({"cmd": cmd, "active": bool(active), "threshold": int(threshold), "ts": time.time()}, open(SS_CMD_FILE, "w"))
+    except Exception: pass
+
+def process_smartshift_ipc(fd, slot):
+    global _saved_ss_before_lock
+    if not os.path.exists(SS_CMD_FILE): return
+    try:
+        req = json.load(open(SS_CMD_FILE)); os.remove(SS_CMD_FILE)
+    except Exception: return
+    cmd = req.get("cmd", "")
+    r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.1)
+    r_tq = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x22, 0x51]), wait=0.1)
+    if not r_ss or r_ss[4] == 0: return
+    idx_ss, idx_tq = r_ss[4], (r_tq[4] if r_tq else 0)
+    cur = _hid_xfer(fd, bytes([0x11, slot, idx_ss, (1 << 4) | 0x0A]), wait=0.1)
+    cur_m = (cur[4], cur[5], cur[6]) if (cur and len(cur) >= 7 and cur[4] in (1, 2)) else (2, 15, 15)
+    if cmd == "lock":
+        if _saved_ss_before_lock is None: _saved_ss_before_lock = cur_m
+        _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, 2, 255, 15]), wait=0.1)
+        if idx_tq: _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, 7]), wait=0.1)
+    elif cmd == "restore":
+        m, t1, t2 = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 15)
+        _saved_ss_before_lock = None
+        _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, m, t1, t2]), wait=0.1)
+        if idx_tq:
+            tq_lv = max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if m == 2 else 0
+            _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, tq_lv]), wait=0.1)
+    elif cmd == "toggle":
+        nxt = 1 if cur_m[0] == 2 else 2
+        thr = max(1, min(254, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 15
+        _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, nxt, thr, 15]), wait=0.1)
+        if idx_tq:
+            tq_lv = max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if nxt == 2 else 0
+            _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, tq_lv]), wait=0.1)
+        _save_ss_state(nxt == 2, thr if nxt == 2 else None)
+    elif cmd == "apply":
+        act, thr = req.get("active", True), req.get("threshold", 15)
+        m = 2 if act else 1
+        _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, m, thr if act else 15, 15]), wait=0.1)
+        if idx_tq:
+            tq_lv = max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if act else 0
+            _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, tq_lv]), wait=0.1)
+
 def start_mx4_bridge(on_slot):
     def _loop():
         active_slot = None
@@ -65,7 +112,8 @@ def start_mx4_bridge(on_slot):
                 _init_mx4(fd, slot)
                 hdr = bytes([0x11, slot, 0x0D, 0x00])
                 while True:
-                    r, _, _ = select.select([fd], [], [], 1.5)
+                    process_smartshift_ipc(fd, slot)
+                r, _, _ = select.select([fd], [], [], 0.08)
                     if not r:
                         os.write(fd, bytes([0x11, slot, 13, (3 << 4) | 0x0A, 0x01, 0xA0, 0x03]) + bytes(13)); continue
                     d = os.read(fd, 64)
