@@ -107,7 +107,7 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and self._gauge == "pwr" and self._gauge == 100 else None); _pt.start(45)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -144,7 +144,7 @@ class OrbitRingOverlay(QWidget):
     def _refresh_gauge(self):
         if not (0 <= self.hovered < len(self.slots)): self._gauge = None; return
         act = self.slots[self.hovered].get("action", "")
-        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else None))
+        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
         if not kind: self._gauge = None; return
         def _poll(k=kind):
             try:
@@ -180,7 +180,11 @@ class OrbitRingOverlay(QWidget):
             if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
                 litio_daemon.execute_action("bri_up" if up else "bri_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
             if act in ("power_profile_cycle", "sys_power"):
-                litio_daemon.execute_action("power_profile_cycle", 3, True); return
+                now = time.monotonic()
+                if now - getattr(self, "_last_pwr_t", 0) < 0.35: return
+                self._last_pwr_t = now
+                litio_daemon.execute_action("power_profile_up" if up else "power_profile_down", 3, True, show_osd=self.show_osd)
+                QTimer.singleShot(90, self._refresh_gauge); return
         if getattr(self, "_c_held", False) and self.center_act:
             if self.center_act == "Control_L":
                 litio_daemon.subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+plus" if up else "ctrl+minus"])
@@ -198,8 +202,13 @@ class OrbitRingOverlay(QWidget):
         p.drawPath(ring.subtracted(hole))
         g = getattr(self, "_gauge", None)
         if g:
-            kind, val = g
-            if getattr(self, "use_sys_color", False): glow, edge, core, hi = th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]
+            kind, val = g, g; g_txt = g if len(g) > 2 else g_txt
+            if kind == "pwr":
+                pulse = 0.72 + 0.28 * math.sin(time.monotonic() * 7.5) if val >= 100 else 1.0
+                if val <= 40: glow, edge, core, hi = QColor(34,197,94,85), QColor("#14532D"), QColor("#22C55E"), QColor(220,252,231,130)
+                elif val < 90: glow, edge, core, hi = QColor(234,179,8,85), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,130)
+                else: glow, edge, core, hi = QColor(239,68,68,int(145*pulse)), QColor("#7F1D1D"), QColor(239,68,68,int(255*pulse)), QColor(254,202,202,int(190*pulse))
+            elif getattr(self, "use_sys_color", False): glow, edge, core, hi = th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]
             else: glow, edge, core, hi = {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
             arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -210,8 +219,8 @@ class OrbitRingOverlay(QWidget):
             fnt = QFont("Sans", 30, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
             p.setPen(QColor("#0B0812"))
             for dx_o, dy_o in ((-2,0),(2,0),(0,-2),(0,2),(-1,-1),(1,1),(-1,1),(1,-1)):
-                p.drawText(QRectF(152 + dx_o, 188 + dy_o, 136, 64), Qt.AlignmentFlag.AlignCenter, f"{val}%")
-            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(152, 188, 136, 64), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+                p.drawText(QRectF(152 + dx_o, 188 + dy_o, 136, 64), Qt.AlignmentFlag.AlignCenter, g_txt)
+            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(152, 188, 136, 64), Qt.AlignmentFlag.AlignCenter, g_txt)
         b_pos = []
         for i, item in enumerate(self.slots):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
@@ -239,7 +248,7 @@ class OrbitVisualPad(QWidget):
     def refresh_gauge(self):
         if not (0 <= self.sel < len(self.slots)): self._gauge = None; self.update(); return
         act = self.slots[self.sel].get("action", "")
-        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else None))
+        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
         if not kind: self._gauge = None; self.update(); return
         def _poll(k=kind):
             try:
@@ -247,6 +256,10 @@ class OrbitVisualPad(QWidget):
                 if k in ("vol", "mic"):
                     out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k == "vol" else "get-source-volume", "@DEFAULT_SINK@" if k == "vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
                     m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
+                elif k == "pwr":
+                    pm = litio_daemon.subprocess.check_output(["powerprofilesctl", "get"], text=True).strip()
+                    val = 34 if pm == "power-saver" else (100 if pm == "performance" else 67)
+                    self._gauge = ("pwr", val, "ECO" if pm == "power-saver" else ("MAX" if pm == "performance" else "BAL")); QTimer.singleShot(0, self.update); return
                 else:
                     bdirs = glob.glob("/sys/class/backlight/*")
                     cur, mx = (int(open(f"{next(iter(bdirs))}/brightness").read()), max(1, int(open(f"{next(iter(bdirs))}/max_brightness").read()))) if bdirs else (int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True)), max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True))))
@@ -269,8 +282,8 @@ class OrbitVisualPad(QWidget):
             p.setBrush(Qt.BrushStyle.NoBrush)
             for col_i, w_i in ((glow, 30), (edge, 23), (core, 17), (hi, 4)): p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53, 53, 204, 204), int(((90 - self.sel * 45) % 360) * 16), -int(round(val * 3.6 * 16)))
             fnt = QFont("Sans", 20, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt); p.setPen(QColor("#0B0812"))
-            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(QRectF(105+dx_o, 133+dy_o, 100, 44), Qt.AlignmentFlag.AlignCenter, f"{val}%")
-            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(105, 133, 100, 44), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(QRectF(105+dx_o, 133+dy_o, 100, 44), Qt.AlignmentFlag.AlignCenter, g_txt)
+            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(105, 133, 100, 44), Qt.AlignmentFlag.AlignCenter, g_txt)
         b_pos = []
         for i, item in enumerate(self.slots[:8]):
             rad = math.radians(i * 45 - 90); bx, by = 155 + math.cos(rad) * 102, 155 + math.sin(rad) * 102; act = (i == self.sel); rb = 36 if act else 33; b_pos.append((bx, by, rb, act, item))
