@@ -135,7 +135,7 @@ def get_smartshift():
 
 def set_smartshift(active=True, threshold=15, raw_state=None):
     thr = 255 if (active and threshold == 0) else (max(1, min(254, int(threshold))) if active else 15)
-    mode, t1, t2 = raw_state if raw_state else ((2 if active else 1), thr, thr)
+    mode, t1, t2 = raw_state if raw_state else ((1 if active else 2), thr, thr)
     for _ in range(3):
         for path, sl in _open_any_mx():
             try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
@@ -148,7 +148,7 @@ def set_smartshift(active=True, threshold=15, raw_state=None):
                     if trq:
                         _, _, _, _, trq_idx, *_ = trq
                         if trq_idx != 0:
-                            tq_lv = 7 if (active and threshold == 0) else (max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if mode == 2 else 0)
+                            tq_lv = 7 if (active and threshold == 0) else (max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if mode == 1 else 0)
                             _hid_xfer(fd, bytes([0x11, sl, trq_idx, (2 << 4) | 0x0A, tq_lv]), wait=0.08)
                     return True
             except Exception: pass
@@ -175,11 +175,11 @@ def _save_ss_state(is_ratchet, thr=None):
 def toggle_smartshift():
     cur = get_smartshift()
     ss = _active_ss_cfg()
-    m = next(iter(cur)) if cur else (2 if ss.get("on", True) else 1)
+    m = next(iter(cur)) if cur else (1 if ss.get("on", True) else 2)
     nxt = 1 if m == 2 else 2
-    thr = max(1, min(254, int(ss.get("threshold", 15)))) if nxt == 2 else 15
+    thr = max(1, min(254, int(ss.get("threshold", 15)))) if nxt == 1 else 15
     if set_smartshift(raw_state=(nxt, thr, thr)):
-        _save_ss_state(nxt == 2, thr if nxt == 2 else None)
+        _save_ss_state(nxt == 1, thr if nxt == 1 else None)
         return nxt
     return None
 
