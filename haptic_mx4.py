@@ -78,20 +78,20 @@ def process_smartshift_ipc(fd, slot):
     if cmd == "lock":
         if _saved_ss_before_lock is None: _saved_ss_before_lock = cur_m
         _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, 2, 255, 15]), wait=0.1)
-        if idx_tq: _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, 7]), wait=0.1)
+        if idx_tq: _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, 75]), wait=0.1)
     elif cmd == "restore":
         m, t1, t2 = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 15)
         _saved_ss_before_lock = None
         _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, m, t1, t2]), wait=0.1)
         if idx_tq:
-            tq_lv = max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if m == 2 else 0
+            tq_lv = max(10, min(75, round(_active_ss_cfg().get("torque", 70) * 75 / 100))) if m == 2 else 0
             _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, tq_lv]), wait=0.1)
     elif cmd == "toggle":
         nxt = 1 if cur_m[0] == 2 else 2
         thr = max(1, min(254, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 15
         _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, nxt, thr, 15]), wait=0.1)
         if idx_tq:
-            tq_lv = max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if nxt == 2 else 0
+            tq_lv = max(10, min(75, round(_active_ss_cfg().get("torque", 70) * 75 / 100))) if nxt == 2 else 0
             _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, tq_lv]), wait=0.1)
         _save_ss_state(nxt == 2, thr if nxt == 2 else None)
     elif cmd == "apply":
@@ -99,7 +99,7 @@ def process_smartshift_ipc(fd, slot):
         m = 2 if act else 1
         _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, m, thr if act else 15, 15]), wait=0.1)
         if idx_tq:
-            tq_lv = max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if act else 0
+            tq_lv = max(10, min(75, round(_active_ss_cfg().get("torque", 70) * 75 / 100))) if act else 0
             _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, tq_lv]), wait=0.1)
 
 def start_mx4_bridge(on_slot):
