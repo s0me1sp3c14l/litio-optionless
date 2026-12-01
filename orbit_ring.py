@@ -52,7 +52,7 @@ class OrbitRingOverlay(QWidget):
         pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
         self.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         self.setMouseTracking(True)
-        outer = QRegion(10, 10, 420, 420, QRegion.RegionType.Ellipse)
+        outer = QRegion(4, 4, 432, 432, QRegion.RegionType.Ellipse)
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
         self.setMask(outer.subtracted(inner).united(QRegion(152, 188, 136, 64)))
 
@@ -163,7 +163,7 @@ class OrbitRingOverlay(QWidget):
 
         lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
         for bx, by, rb, act, item in b_pos:
-            lbl = i18n.tr(item.get("label", "")); lr = QRectF(bx - 52, by + rb - 11, 104, 30)
+            lbl = i18n.tr(item.get("label", "")); lr = QRectF(max(4.0, min(304.0, bx - 66)), by + rb - 15, 132, 30)
             p.setPen(QColor("#0B0812"))
             for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)):
                 p.drawText(lr.translated(dx_o, dy_o), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
