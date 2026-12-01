@@ -72,7 +72,7 @@ def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
             if not (b5 or b6): b5, b6, b7 = 129, 146, 2
         else: b5, b6, b7 = 129, 146, 2
         lv7 = max(1, min(7, round(pct * 7 / 100))) if mode == 2 else 0
-        _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, lv7, b5, b6, b7]), wait=0.1)
+        _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, lv7]), wait=0.1)
 
 def process_smartshift_ipc(fd, slot):
     global _saved_ss_before_lock
@@ -113,12 +113,14 @@ def start_mx4_bridge(on_slot):
             if fd is None: time.sleep(2.0); continue
             try:
                 _init_mx4(fd, slot)
-                hdr = bytes([0x11, slot, 0x0D, 0x00])
+                hdr = bytes([0x11, slot, 0x0D, 0x00]); last_ka = time.time()
                 while True:
                     process_smartshift_ipc(fd, slot)
                     r, _, _ = select.select([fd], [], [], 0.08)
                     if not r:
-                        os.write(fd, bytes([0x11, slot, 13, (3 << 4) | 0x0A, 0x01, 0xA0, 0x03]) + bytes(13)); continue
+                        if time.time() - last_ka >= 1.5:
+                            os.write(fd, bytes([0x11, slot, 13, (3 << 4) | 0x0A, 0x01, 0xA0, 0x03]) + bytes(13)); last_ka = time.time()
+                        continue
                     d = os.read(fd, 64)
                     if d.startswith(bytes([0x10, slot, 0x41])): _init_mx4(fd, slot)
                     elif d.startswith(hdr):
