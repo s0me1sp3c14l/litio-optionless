@@ -338,7 +338,7 @@ class OrbitVisualPad(QWidget):
             kind, val, *rest = g; g_txt = next(iter(rest), f"{val}%")
             glow, edge, core, hi = ((QColor(34,197,94,85),QColor("#14532D"),QColor("#22C55E"),QColor(220,252,231,130)) if val<=40 else ((QColor(234,179,8,85),QColor("#713F12"),QColor("#EAB308"),QColor(254,249,195,130)) if val<90 else (QColor(239,68,68,125),QColor("#7F1D1D"),QColor("#EF4444"),QColor(254,202,202,165)))) if kind=="pwr" else ((th["g_glow"],th["g_edge"],th["g_core"],th["g_hi"]) if getattr(self,"use_sys_color",False) else {"vol":(QColor(168,85,247,70),QColor("#3B0764"),QColor("#A855F7"),QColor(243,232,255,115)),"mic":(QColor(14,165,233,70),QColor("#0C4A6E"),QColor("#0EA5E9"),QColor(224,242,254,115)),"bri":(QColor(234,179,8,70),QColor("#713F12"),QColor("#EAB308"),QColor(254,249,195,115))}[kind])
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((glow,28),(edge,21),(core,15),(hi,4)): p.setPen(QPen(col_i,w_i,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53,53,204,204),int(((90-self.sel*45)%360)*16),-int(round(val*(3.6 if kind=="pwr" else 3.3)*16)))
+            for col_i, w_i in ((glow,28),(edge,21),(core,15),(hi,4)): p.setPen(QPen(col_i,w_i,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53,53,204,204),int(((90-self.sel*45)%360)*16),-int(round(min(359.0, val*(3.58 if kind=="pwr" else 3.3))*16)))
         b_pos = []
         for i, item in enumerate(self.slots[:8]):
             rad = math.radians(i*45-90); bx, by = 155+math.cos(rad)*102, 155+math.sin(rad)*102; act = (i==self.sel); rb = 36 if act else 33; b_pos.append((bx,by,rb,act,item))
