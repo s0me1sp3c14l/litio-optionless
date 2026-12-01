@@ -241,21 +241,54 @@ GESTURE_SHORTCUTS = [
     (tr("Deaktiviert / Natives Verhalten"), "none"),
 ]
 
+GESTURE_SHORTCUTS = (
+    (tr("Benutzerdefiniert..."), ""),
+    (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"),
+    (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"),
+    (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"),
+    (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"),
+    (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"),
+    (tr("Lautstärke Runter"), "XF86AudioLowerVolume"),
+    (tr("Ton Stumm"), "XF86AudioMute"),
+    ("Play / Pause", "XF86AudioPlay"),
+    (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"),
+    (tr("Nächster Track (Media Next)"), "XF86AudioNext"),
+    (tr("Mikrofon Stumm"), "mic_mute"),
+    (tr("Helligkeit hoch"), "XF86MonBrightnessUp"),
+    (tr("Helligkeit runter"), "XF86MonBrightnessDown"),
+    (tr("Energieprofil umschalten"), "power_profile_cycle"),
+    (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"),
+    (tr("Desktop links wechseln"), "ctrl+alt+left"),
+    (tr("Desktop rechts wechseln"), "ctrl+alt+right"),
+    (tr("Fenster maximieren"), "alt+F10"),
+    (tr("Fenster minimieren"), "window_minimize"),
+    (tr("Super / Startmenü"), "Super_L"),
+    (tr("Kopieren (Strg+C)"), "ctrl+c"),
+    (tr("Einfügen (Strg+V)"), "ctrl+v"),
+    (tr("Ausschneiden (Strg+X)"), "ctrl+x"),
+    (tr("Rückgängig (Strg+Z)"), "ctrl+z"),
+    (tr("System-Updates öffnen"), "sys_updates"),
+    (tr("System"), "sys_settings"),
+    (tr("Computer sperren"), "system_lock"),
+    (tr("Computer Standby"), "system_suspend"),
+    (tr("Deaktiviert / Natives Verhalten"), "none"),
+)
+
 def _populate_action_combo(cb, items):
     cb.clear()
     lbl_map = {v: l for l, v in items if v}
     allowed = set(lbl_map.keys())
     cb.addItem(tr("Benutzerdefiniert..."), "")
-    cats = [
+    cats = (
         (tr("── Allgemein & Spezial ──"), ("gesture_mode", "orbit_ring", "smartshift_toggle", "hscroll_left", "hscroll_right", "none")),
         (tr("── Audio & Medien ──"), ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext", "mic_mute")),
         (tr("── System & Einstellungen ──"), ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "power_profile_cycle", "sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "system_lock", "system_suspend")),
         (tr("── Fenster & Desktop ──"), ("ctrl+alt+left", "ctrl+alt+right", "alt+tab", "alt+F10", "window_minimize", "Super_L")),
         (tr("── Bearbeiten ──"), ("ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z")),
-    ]
+    )
     used = set()
     for title, keys in cats:
-        sub = [k for k in keys if k in allowed]
+        sub = tuple(k for k in keys if k in allowed)
         if not sub: continue
         cb.addItem(title, "__hdr__")
         it = cb.model().item(cb.count() - 1)
