@@ -53,7 +53,7 @@ def _init_mx4(fd, slot):
         os.write(fd, bytes([0x11, slot, 0x0B, (2 << 4) | 0x0A, 1 if lv > 0 else 0, lv]) + bytes(14))
         time.sleep(0.03)
         os.write(fd, bytes([0x11, slot, 0x0C, (3 << 4) | 0x0A, (frc >> 8) & 0xFF, frc & 0xFF]) + bytes(14))
-        ss = _active_ss_cfg(); threading.Thread(target=lambda: (time.sleep(0.35), set_smartshift(ss.get("on", True), ss.get("threshold", 15))), daemon=True).start()
+        ss = _active_ss_cfg(); threading.Thread(target=lambda: (time.sleep(0.35), queue_smartshift_cmd("apply", ss.get("on", True), ss.get("threshold", 15))), daemon=True).start()
 
 SS_CMD_FILE = "/tmp/litio_ss.json"
 _saved_ss_before_lock = None
