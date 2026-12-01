@@ -70,7 +70,7 @@ def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
             _, _, _, _, _, b5, b6, b7, *_ = cal
             if not (b5 or b6): b5, b6, b7 = 129, 146, 2
         else: b5, b6, b7 = 129, 146, 2
-        lv7 = max(1, min(7, round(pct * 7 / 100))) if mode == 1 else 0
+        lv7 = max(1, min(7, round(pct * 7 / 100))) if mode == 2 else 0
         _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, lv7]), wait=0.1)
 
 def process_smartshift_ipc(fd, slot):
@@ -91,19 +91,19 @@ def process_smartshift_ipc(fd, slot):
     pct = int(_active_ss_cfg().get("torque", 75))
     if cmd == "lock":
         if _saved_ss_before_lock is None: _saved_ss_before_lock = cur_m
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 1, 255, 100)
+        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 2, 255, 100)
     elif cmd == "restore":
         m, t1, _ = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 15)
         _saved_ss_before_lock = None
         _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, m, t1, pct)
     elif cmd == "toggle":
         nxt = 1 if next(iter(cur_m)) == 2 else 2
-        thr = max(1, min(254, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 1 else 15
+        thr = max(1, min(254, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 15
         _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, nxt, thr, pct)
-        _save_ss_state(nxt == 1, thr if nxt == 1 else None)
+        _save_ss_state(nxt == 2, thr if nxt == 2 else None)
     elif cmd == "apply":
         act, thr = req.get("active", True), req.get("threshold", 15)
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 1 if act else 2, thr if act else 15, pct)
+        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 2 if act else 1, thr if act else 15, pct)
 
 def start_mx4_bridge(on_slot):
     def _loop():
