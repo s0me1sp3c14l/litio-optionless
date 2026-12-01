@@ -92,19 +92,34 @@ def _open_any_mx():
                 res.append((p, 0xFF))
     return res
 
-def set_smartshift(active=True, threshold=15):
-    mode = 1 if active else 2
-    thr = max(1, min(255, int(threshold))) if active else 0
+def get_smartshift():
+    for path, sl in _open_any_mx():
+        try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        except Exception: continue
+        try:
+            for feat, fn_g in ((0x2111, 1), (0x2110, 0)):
+                os.write(fd, bytes([0x11, sl, 0x00, 0x0A, (feat >> 8) & 0xFF, feat & 0xFF]) + bytes(14))
+                r = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
+                if r and len(r) >= 5 and r[2] == 0x00 and r[4] != 0:
+                    os.write(fd, bytes([0x11, sl, r[4], (fn_g << 4) | 0x0A]) + bytes(16))
+                    c = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
+                    if c and len(c) >= 7: return (c[4], c[5], c[6])
+        except Exception: pass
+        finally: os.close(fd)
+    return None
+
+def set_smartshift(active=True, threshold=15, raw_state=None):
+    mode, t1, t2 = raw_state if raw_state else ((1 if active else 2), (0 if threshold == 0 else max(1, min(255, int(threshold))) if active else 0), (0 if threshold == 0 else max(1, min(255, int(threshold))) if active else 0))
     for path, sl in _open_any_mx():
         try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         except Exception: continue
         try:
             for feat, fn_s in ((0x2111, 2), (0x2110, 1)):
                 os.write(fd, bytes([0x11, sl, 0x00, 0x0A, (feat >> 8) & 0xFF, feat & 0xFF]) + bytes(14))
-                r = os.read(fd, 64) if select.select([fd], [], [], 0.15)[0] else None
+                r = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
                 if r and len(r) >= 5 and r[2] == 0x00 and r[4] != 0:
-                    os.write(fd, bytes([0x11, sl, r[4], (fn_s << 4) | 0x0A, mode, thr, thr]) + bytes(13))
-                    select.select([fd], [], [], 0.15); return True
+                    os.write(fd, bytes([0x11, sl, r[4], (fn_s << 4) | 0x0A, mode, t1, t2]) + bytes(13))
+                    select.select([fd], [], [], 0.12); return True
         except Exception: pass
         finally: os.close(fd)
     return False

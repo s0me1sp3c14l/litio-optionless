@@ -288,17 +288,23 @@ class OrbitRingOverlay(QWidget):
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
         self.setMask(outer.subtracted(inner).united(QRegion(152, 188, 136, 64)))
 
-    def _sync_ratchet(self, enable):
+    def _sync_ratchet(self, enable, sync_now=False):
         if getattr(self, "_ratchet_forced", False) == enable: return
         self._ratchet_forced = enable
         def _run():
             try:
-                if enable: haptic_mx4.set_smartshift(True, 18)
+                if enable:
+                    prev = haptic_mx4.get_smartshift()
+                    if prev: self._prev_ss = prev
+                    haptic_mx4.set_smartshift(True, 0)
                 else:
-                    cfg = litio_daemon.ensure_config()
-                    ss = cfg.get("smartshift", {}); haptic_mx4.set_smartshift(ss.get("on", True), ss.get("threshold", 15))
+                    prev = getattr(self, "_prev_ss", None)
+                    if prev: haptic_mx4.set_smartshift(raw_state=prev)
+                    else:
+                        ss = litio_daemon.ensure_config().get("smartshift", {})
+                        haptic_mx4.set_smartshift(ss.get("on", True), ss.get("threshold", 15))
             except Exception: pass
-        threading.Thread(target=_run, daemon=True).start()
+        _run() if sync_now else threading.Thread(target=_run, daemon=True).start()
 
     def closeEvent(self, ev): self._sync_ratchet(False); super().closeEvent(ev)
     def _update_hover(self, gx, gy):
@@ -320,10 +326,10 @@ class OrbitRingOverlay(QWidget):
         if self.hovered >= 0:
             act = self.slots[self.hovered].get("action", "")
             self.hide(); QApplication.processEvents(); litio_daemon.execute_action(act, 3, True)
-        self._sync_ratchet(False); QApplication.quit()
+        self._sync_ratchet(False, sync_now=True); QApplication.quit()
 
     def mouseMoveEvent(self, ev): self._update_hover(int(ev.globalPosition().x()), int(ev.globalPosition().y()))
-    def mousePressEvent(self, ev): self.trigger_and_close() if (ev.button() == Qt.MouseButton.LeftButton and self.hovered >= 0) else QApplication.quit()
+    def mousePressEvent(self, ev): self.trigger_and_close() if (ev.button() == Qt.MouseButton.LeftButton and self.hovered >= 0) else (self._sync_ratchet(False, sync_now=True), QApplication.quit())
     def _refresh_gauge(self):
         if not (0 <= self.hovered < len(self.slots)): self._gauge = None; return
         act = self.slots[self.hovered].get("action", "")
