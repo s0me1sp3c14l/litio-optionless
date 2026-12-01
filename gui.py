@@ -208,6 +208,14 @@ class MouseVisualWidget(QWidget):
             tx, ty = rx + ax * rw, ry + ay * rh; sx = b.x() + b.width() if side == "left" else b.x(); sy = b.y() + b.height() / 2.0
             sel = (slot == self.sel_slot); p.setPen(QPen(QColor("#A855F7" if sel else "#3B354D"), 2.2 if sel else 1.4)); p.drawLine(QPointF(sx, sy), QPointF(tx, ty))
 
+def ensure_daemon_running():
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "[l]itio_daemon.py"], stderr=subprocess.DEVNULL)
+        if out.strip(): return
+    except Exception: pass
+    dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "litio_daemon.py")
+    subprocess.Popen([sys.executable, "-u", dp], stdout=open("/tmp/litio.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
     def __init__(self):
