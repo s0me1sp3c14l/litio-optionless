@@ -158,5 +158,10 @@
   "Bluetooth-Einstellungen": "Paramètres Bluetooth",
   "Sound-Panel öffnen": "Ouvrir le panneau son",
   "Energieoptionen öffnen": "Ouvrir les options d'alimentation",
-  "Systemeinstellungen": "Paramètres système"
+  "Systemeinstellungen": "Paramètres système",
+  "Helligkeit hoch": "Augmenter la luminosité",
+  "Helligkeit runter": "Réduire la luminosité",
+  "Helligkeit (Rad)": "Luminosité (Molette)",
+  "Bildschirme (Rad)": "Écrans (Molette)",
+  "Bildschirmeinstellungen (Rad)": "Paramètres d'affichage (Molette)"
 }

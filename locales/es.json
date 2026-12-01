@@ -158,5 +158,10 @@
   "Bluetooth-Einstellungen": "Configuración de Bluetooth",
   "Sound-Panel öffnen": "Abrir panel de sonido",
   "Energieoptionen öffnen": "Abrir opciones de energía",
-  "Systemeinstellungen": "Configuración del sistema"
+  "Systemeinstellungen": "Configuración del sistema",
+  "Helligkeit hoch": "Subir brillo",
+  "Helligkeit runter": "Bajar brillo",
+  "Helligkeit (Rad)": "Brillo (Rueda)",
+  "Bildschirme (Rad)": "Pantallas (Rueda)",
+  "Bildschirmeinstellungen (Rad)": "Configuración de pantalla (Rueda)"
 }

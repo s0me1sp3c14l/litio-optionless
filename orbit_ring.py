@@ -80,7 +80,7 @@ class OrbitRingOverlay(QWidget):
     def _refresh_gauge(self):
         if not (0 <= self.hovered < len(self.slots)): self._gauge = None; return
         act = self.slots[self.hovered].get("action", "")
-        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown") else None))
+        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else None))
         if not kind: self._gauge = None; return
         def _poll(k=kind):
             try:
@@ -91,8 +91,15 @@ class OrbitRingOverlay(QWidget):
                     out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True, env={**os.environ, "LC_ALL": "C"})
                     m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
                 else:
-                    cur = int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True).strip())
-                    mx = max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True).strip()))
+                    import glob
+                    bdirs = glob.glob("/sys/class/backlight/*")
+                    if bdirs:
+                        bd = next(iter(bdirs))
+                        cur = int(open(f"{bd}/brightness").read().strip())
+                        mx = max(1, int(open(f"{bd}/max_brightness").read().strip()))
+                    else:
+                        cur = int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True).strip())
+                        mx = max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True).strip()))
                     val = min(100, int(round(cur * 100 / mx)))
                 self._gauge = (k, val); QTimer.singleShot(0, self.update)
             except Exception: pass
@@ -106,7 +113,7 @@ class OrbitRingOverlay(QWidget):
                 litio_daemon.execute_action("XF86AudioRaiseVolume" if up else "XF86AudioLowerVolume", 3, True); QTimer.singleShot(60, self._refresh_gauge); return
             if act in ("mic_mute", "mic_vol_up", "mic_vol_down"):
                 litio_daemon.execute_action("mic_vol_up" if up else "mic_vol_down", 3, True); QTimer.singleShot(60, self._refresh_gauge); return
-            if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown"):
+            if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
                 litio_daemon.execute_action("XF86MonBrightnessUp" if up else "XF86MonBrightnessDown", 3, True); QTimer.singleShot(60, self._refresh_gauge); return
             if act in ("power_profile_cycle", "sys_power"):
                 litio_daemon.execute_action("power_profile_cycle", 3, True); return
@@ -129,7 +136,7 @@ class OrbitRingOverlay(QWidget):
             kind, val = g
             col = QColor(168, 85, 247, 150) if kind == "vol" else (QColor(56, 189, 248, 150) if kind == "mic" else QColor(250, 204, 21, 150))
             p.setPen(QPen(col, 78, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)); p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawArc(QRectF(75, 75, 290, 290), 90 * 16, -int(round(val * 3.6 * 16)))
+            p.drawArc(QRectF(75, 75, 290, 290), 270 * 16, -int(round(val * 3.6 * 16)))
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 10, QFont.Weight.Bold))
             p.drawText(QRectF(185, 304, 70, 22), Qt.AlignmentFlag.AlignCenter, f"{val}%")
         for i, item in enumerate(self.slots):
@@ -197,7 +204,7 @@ ORBIT_TEMPLATES = {
     "Systemsteuerung": [
         {"icon": "🔊", "label": "Audio (Rad: Vol)", "action": "XF86AudioMute"},
         {"icon": "🎙️", "label": "Mikrofon (Rad)", "action": "mic_mute"},
-        {"icon": "🖥️", "label": "Bildschirme", "action": "sys_display"},
+        {"icon": "🖥️", "label": "Bildschirme (Rad)", "action": "sys_display"},
         {"icon": "🌐", "label": "Netzwerk", "action": "sys_network"},
         {"icon": "🔋", "label": "Energieprofil", "action": "power_profile_cycle"},
         {"icon": "🔄", "label": "System-Updates", "action": "sys_updates"},

@@ -158,5 +158,10 @@
   "Bluetooth-Einstellungen": "Bluetooth Settings",
   "Sound-Panel öffnen": "Open Sound Panel",
   "Energieoptionen öffnen": "Open Power Options",
-  "Systemeinstellungen": "System Settings"
+  "Systemeinstellungen": "System Settings",
+  "Helligkeit hoch": "Brightness Up",
+  "Helligkeit runter": "Brightness Down",
+  "Helligkeit (Rad)": "Brightness (Wheel)",
+  "Bildschirme (Rad)": "Displays (Wheel)",
+  "Bildschirmeinstellungen (Rad)": "Display Settings (Wheel)"
 }
