@@ -189,7 +189,7 @@ class OrbitRingOverlay(QWidget):
                 if now - getattr(self, "_last_pwr_t", 0) < 0.35: return
                 self._last_pwr_t = now
                 litio_daemon.execute_action("power_profile_up" if up else "power_profile_down", 3, True, show_osd=self.show_osd)
-                QTimer.singleShot(90, self._refresh_gauge); return
+                QTimer.singleShot(220, self._refresh_gauge); return
         if getattr(self, "_c_held", False) and self.center_act:
             if self.center_act == "Control_L":
                 litio_daemon.subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+plus" if up else "ctrl+minus"])
@@ -338,7 +338,7 @@ ORBIT_TEMPLATES = {
         {"icon": "vec:mic", "label": "Mikrofon", "action": "mic_mute"},
         {"icon": "vec:display", "label": "Bildschirme", "action": "sys_display"},
         {"icon": "vec:network", "label": "Netzwerk", "action": "sys_network"},
-        {"icon": "vec:power", "label": "Energie", "action": "power_profile_cycle"},
+        {"icon": "vec:power", "label": "Energie", "action": "sys_power"},
         {"icon": "vec:updates", "label": "Updates", "action": "sys_updates"},
         {"icon": "vec:bluetooth", "label": "Bluetooth", "action": "sys_bluetooth"},
         {"icon": "vec:settings", "label": "System", "action": "sys_settings"},
