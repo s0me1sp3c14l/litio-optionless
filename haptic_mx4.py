@@ -141,7 +141,12 @@ def set_smartshift(active=True, threshold=15, raw_state=None):
             except Exception: continue
             try:
                 idx, _, fn_s = _ss_feat(fd, sl)
-                if idx and _hid_xfer(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, mode, t1, t2])): return True
+                if idx and _hid_xfer(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, mode, t1, t2])):
+                    trq = _hid_xfer(fd, bytes([0x11, sl, 0x00, 0x0A, 0x22, 0x51]), wait=0.08)
+                    if trq and trq[4] != 0:
+                        tq_lv = 7 if (active and threshold == 0) else (max(1, min(7, round(_active_ss_cfg().get("torque", 70) * 7 / 100))) if mode == 2 else 0)
+                        _hid_xfer(fd, bytes([0x11, sl, trq[4], (2 << 4) | 0x0A, tq_lv]), wait=0.08)
+                    return True
             except Exception: pass
             finally: os.close(fd)
     return False
