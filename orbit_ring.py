@@ -87,8 +87,9 @@ class OrbitRingOverlay(QWidget):
                 if k in ("vol", "mic"):
                     trg = "@DEFAULT_SINK@" if k == "vol" else "@DEFAULT_SOURCE@"
                     cmd = "get-sink-volume" if k == "vol" else "get-source-volume"
-                    out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True)
-                    val = min(100, int(next(iter(out.split("%"))).split()[-1]))
+                    import re
+                    out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True, env={**os.environ, "LC_ALL": "C"})
+                    m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
                 else:
                     cur = int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True).strip())
                     mx = max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True).strip()))
@@ -126,11 +127,11 @@ class OrbitRingOverlay(QWidget):
         g = getattr(self, "_gauge", None)
         if g:
             kind, val = g
-            col = QColor("#C084FC" if kind == "vol" else ("#38BDF8" if kind == "mic" else "#FACC15"))
-            p.setPen(QPen(col, 8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.setBrush(Qt.BrushStyle.NoBrush)
+            col = QColor(168, 85, 247, 150) if kind == "vol" else (QColor(56, 189, 248, 150) if kind == "mic" else QColor(250, 204, 21, 150))
+            p.setPen(QPen(col, 78, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)); p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawArc(QRectF(75, 75, 290, 290), 90 * 16, -int(round(val * 3.6 * 16)))
-            p.setPen(col); p.setFont(QFont("Sans", 9, QFont.Weight.Bold))
-            p.drawText(QRectF(185, 106, 70, 20), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 10, QFont.Weight.Bold))
+            p.drawText(QRectF(185, 304, 70, 22), Qt.AlignmentFlag.AlignCenter, f"{val}%")
         for i, item in enumerate(self.slots):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 145, 220 + math.sin(rad) * 145; act = (i == self.hovered)
