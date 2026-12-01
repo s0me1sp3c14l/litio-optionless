@@ -78,12 +78,13 @@ def process_smartshift_ipc(fd, slot):
     if not os.path.exists(SS_CMD_FILE): return
     try: req = json.load(open(SS_CMD_FILE)); os.remove(SS_CMD_FILE)
     except Exception: return
-    cmd = req.get("cmd", "")
+    cmd = req.get("cmd", ""); print("[SS-IPC] recv:", req, flush=True)
     r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.1)
     r_tq = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x22, 0x51]), wait=0.1)
     if not r_ss: return
     _, _, _, _, idx_ss, *_ = r_ss
     _, _, _, _, idx_tq, *_ = r_tq if (r_tq and len(r_tq) >= 5) else (0,0,0,0,0)
+    print("[SS-IPC] idx_ss=", idx_ss, "idx_tq=", idx_tq, flush=True)
     if not idx_ss: return
     cur = _hid_xfer(fd, bytes([0x11, slot, idx_ss, (1 << 4) | 0x0A]), wait=0.1)
     _, _, _, _, cm, ct1, ct2, *_ = cur if (cur and len(cur) >= 7) else (0,0,0,0,2,15,15); cur_m = (cm, ct1, ct2) if cm in (1, 2) else (2, 15, 15)

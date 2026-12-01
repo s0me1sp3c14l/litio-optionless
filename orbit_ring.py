@@ -1,3 +1,4 @@
+import itertools
 #!/usr/bin/env python3
 import os, sys, json, math, signal, threading
 from PyQt6.QtWidgets import QApplication, QWidget
@@ -303,7 +304,7 @@ class OrbitRingOverlay(QWidget):
             if self.center_act:
                 if idx == -1 and not self._c_held: litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
                 elif idx >= 0 and self._c_held: litio_daemon.execute_action(self.center_act, 3, False); self._c_held = False
-            _, sp = get_bubble_wheel_class(self.slots[idx].get("action", "") if idx >= 0 else "")
+            _, sp = get_bubble_wheel_class(next(itertools.islice(self.slots, idx, idx + 1), {}).get("action", "") if idx >= 0 else "")
             self._sync_ratchet(bool(sp and sp.get("ratchet")))
             self._refresh_gauge()
             if idx >= 0: threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
