@@ -166,7 +166,7 @@ class LitioDaemon:
                 if not slot.startswith("thumb_") and now - self.last_tap.get(slot, 0.0) < 0.35: return
                 self.last_tap[slot] = now
             eff_sc = ("fine_vol_up" if sc == "XF86AudioRaiseVolume" else ("fine_vol_down" if sc == "XF86AudioLowerVolume" else sc)) if slot.startswith("thumb_") else sc
-            execute_action(eff_sc, cfg.get("volume_step", 3), pressed)
+            execute_action(eff_sc, cfg.get("volume_step", 3), pressed, slot=slot)
 
 def run():
     d = LitioDaemon(); haptic_mx4.start_mx4_bridge(d.handle_slot); hover_haptic.start_hover_bridge(d.get_profile); known = {}; hw_acc = 0; last_f_thumb = 0.0
