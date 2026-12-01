@@ -10,14 +10,14 @@ import haptic_mx4, litio_daemon, i18n
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
 PID_FILE = "/tmp/litio_orbit.pid"
 DEFAULT_SLOTS = [
-    {"label": "Kopieren", "icon": "📋", "action": "ctrl+c"},
-    {"label": "Einfügen", "icon": "📥", "action": "ctrl+v"},
-    {"label": "Play/Pause", "icon": "⏯", "action": "XF86AudioPlay"},
-    {"label": "Nächster", "icon": "⏭", "action": "XF86AudioNext"},
-    {"label": "Desktop →", "icon": "🖥", "action": "ctrl+alt+right"},
-    {"label": "Fenster", "icon": "🗔", "action": "alt+tab"},
-    {"label": "Desktop ←", "icon": "🖥", "action": "ctrl+alt+left"},
-    {"label": "Stumm", "icon": "🔇", "action": "XF86AudioMute"},
+    {"label": "Kopieren", "icon": "vec:copy", "action": "ctrl+c"},
+    {"label": "Einfügen", "icon": "vec:paste", "action": "ctrl+v"},
+    {"label": "Play/Pause", "icon": "vec:play", "action": "XF86AudioPlay"},
+    {"label": "Nächster", "icon": "vec:next", "action": "XF86AudioNext"},
+    {"label": "Desktop →", "icon": "vec:display", "action": "ctrl+alt+right"},
+    {"label": "Fenster", "icon": "vec:window", "action": "alt+tab"},
+    {"label": "Desktop ←", "icon": "vec:display", "action": "ctrl+alt+left"},
+    {"label": "Stumm", "icon": "vec:mute", "action": "XF86AudioMute"},
 ]
 
 def _find_icon_file(names):
@@ -43,7 +43,7 @@ VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),
 
 def draw_orbit_icon(p, rect, icon_str, col, px=22):
     if not str(icon_str).startswith("vec:"):
-        p.setPen(col); p.setFont(QFont("Sans", px)); p.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(icon_str or "•")); return
+        p.setPen(col); p.setFont(QFont("Sans", px)); p.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(icon_str or "vec:star")); return
     k = icon_str.split(":", 1)[1]; cx, cy, r = rect.center().x(), rect.center().y(), px * 0.56
     p.save(); p.setBrush(Qt.BrushStyle.NoBrush); p.setPen(QPen(col, max(1.8, px * 0.1), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     if k in ("volume", "mute"):
@@ -220,7 +220,7 @@ class OrbitRingOverlay(QWidget):
             p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
             p.setBrush(QBrush(th["bub_act"] if act else QColor("#221C30")))
             p.drawEllipse(QPointF(bx, by), rb, rb)
-            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "•"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
+            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
 
         if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
@@ -275,7 +275,7 @@ class OrbitVisualPad(QWidget):
         for i, item in enumerate(self.slots[:8]):
             rad = math.radians(i * 45 - 90); bx, by = 155 + math.cos(rad) * 102, 155 + math.sin(rad) * 102; act = (i == self.sel); rb = 36 if act else 33; b_pos.append((bx, by, rb, act, item))
             p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.2 if act else 1.4)); p.setBrush(QBrush(th["bub_act"] if act else QColor("#231E30"))); p.drawEllipse(QPointF(bx, by), rb, rb)
-            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "•"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
+            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
         if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 7, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
         for bx, by, rb, act, item in b_pos:
@@ -326,20 +326,20 @@ ORBIT_TEMPLATES = {
     ],
     "Inkscape-Werkzeuge": [
         {"icon": "↖️", "label": "Auswahl", "action": "s"},
-        {"icon": "✒️", "label": "Bezier", "action": "b"},
-        {"icon": "🖌️", "label": "Kalligrafie", "action": "c"},
+        {"icon": "vec:cut", "label": "Bezier", "action": "b"},
+        {"icon": "vec:bolt", "label": "Kalligrafie", "action": "c"},
         {"icon": "✏️", "label": "Freihand", "action": "p"},
         {"icon": "🎯", "label": "Knoten", "action": "n"},
-        {"icon": "🔤", "label": "Text", "action": "t"},
-        {"icon": "💧", "label": "Pipette", "action": "d"},
+        {"icon": "vec:folder", "label": "Text", "action": "t"},
+        {"icon": "vec:updates", "label": "Pipette", "action": "d"},
         {"icon": "🖼️", "label": "Seite einpassen", "action": "5"},
     ],
     "Grafik & Brushes": [
-        {"icon": "🖌️", "label": "Pinsel", "action": "p"},
+        {"icon": "vec:bolt", "label": "Pinsel", "action": "p"},
         {"icon": "🧽", "label": "Radierer", "action": "e"},
         {"icon": "🪣", "label": "Füllen", "action": "g"},
-        {"icon": "💧", "label": "Pipette", "action": "o"},
-        {"icon": "↩️", "label": "Rückgängig", "action": "Ctrl+z"},
+        {"icon": "vec:updates", "label": "Pipette", "action": "o"},
+        {"icon": "vec:undo", "label": "Rückgängig", "action": "Ctrl+z"},
         {"icon": "↪️", "label": "Wiederholen", "action": "Ctrl+y"},
         {"icon": "➕", "label": "Zoom +", "action": "Ctrl+plus"},
         {"icon": "➖", "label": "Zoom -", "action": "Ctrl+minus"},

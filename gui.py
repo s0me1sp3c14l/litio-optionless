@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
     QSystemTrayIcon, QMenu, QInputDialog, QGraphicsOpacityEffect, QSlider, QCheckBox, QFileDialog
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QPointF, QRect, QRectF, QByteArray, QTimer, QPropertyAnimation, QVariantAnimation, QEasingCurve
-from PyQt6.QtGui import QIcon, QPainter, QColor, QPen, QBrush
+from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QPen, QBrush
 from PyQt6.QtSvg import QSvgRenderer
 from litio_daemon import ensure_config
 from bolt_pair import run_bolt_pair
@@ -391,8 +391,7 @@ class LitioOptionlessWindow(QMainWindow):
             pm = QPixmap(22, 22); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
             orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 22, 22), vk, QColor("#E9D5FF"), 16); qp.end()
             ic_cb.addItem(QIcon(pm), "", vk); ic_cb.setItemData(ic_cb.count()-1, vlbl, Qt.ItemDataRole.ToolTipRole)
-        for ic in ["📋", "📥", "✂️", "↩️", "⏯", "⏭", "⏮", "🔇", "🔊", "🖥", "🗔", "🔒", "⚡", "🔍", "📁", "🌐", "🎨", "⚙️", "★"]: ic_cb.addItem(ic, ic)
-        ie = QLineEdit(next(iter(slots)).get("icon", "•")); ie.setFixedWidth(74); ie.setPlaceholderText("Icon")
+        ie = QLineEdit(next(iter(slots)).get("icon", "vec:star")); ie.setFixedWidth(88); ie.setPlaceholderText("vec:...")
         ic_cb.currentIndexChanged.connect(lambda idx: ie.setText(ic_cb.itemData(idx) or ic_cb.itemText(idx))); r_top.addWidget(ic_cb)
         le = QLineEdit(next(iter(slots)).get("label", "")); le.setPlaceholderText(tr("Beschriftung"))
         r_top.addWidget(ie); r_top.addWidget(le); ctrl.addLayout(r_top)
