@@ -253,6 +253,7 @@ class OrbitRingOverlay(QWidget):
 
     def paintEvent(self, ev):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear); p.fillRect(self.rect(), Qt.GlobalColor.transparent); p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         th = _orbit_theme(getattr(self, "use_sys_color", False))
         ring = QPainterPath(); ring.addEllipse(QPointF(220, 220), 186, 186)
         hole = QPainterPath(); hole.addEllipse(QPointF(220, 220), 104, 104)

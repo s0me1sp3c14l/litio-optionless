@@ -379,7 +379,7 @@ class LitioOptionlessWindow(QMainWindow):
             pd = self.config["profiles"].get(pn, {}) if pn != "Global (Standard)" else self.config
             raw = pd.get("orbit_rings", {}).get(slot_k) or pd.get("orbit_ring")
             s = copy.deepcopy(raw if raw else self.config.get("orbit_rings", {}).get(slot_k) or self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
-            while len(s) < 8: s.append({"icon": "•", "label": "", "action": ""})
+            while len(s) < 8: s.append({"icon": "vec:star", "label": "", "action": ""})
             return s
         slots = _get_slots(op_cb.currentText())
         body = QHBoxLayout(); body.setSpacing(24)
