@@ -84,10 +84,10 @@ def process_smartshift_ipc(fd, slot):
     r_tq = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x22, 0x51]), wait=0.1)
     if not r_ss: return
     _, _, _, _, idx_ss, *_ = r_ss
-    idx_tq = r_tq if r_tq else 0
+    _, _, _, _, idx_tq, *_ = r_tq if (r_tq and len(r_tq) >= 5) else (0,0,0,0,0)
     if not idx_ss: return
     cur = _hid_xfer(fd, bytes([0x11, slot, idx_ss, (1 << 4) | 0x0A]), wait=0.1)
-    cur_m = (cur, cur, cur) if (cur and len(cur) >= 7 and cur in (1, 2)) else (2, 15, 15)
+    _, _, _, _, cm, ct1, ct2, *_ = cur if (cur and len(cur) >= 7) else (0,0,0,0,2,15,15); cur_m = (cm, ct1, ct2) if cm in (1, 2) else (2, 15, 15)
     pct = int(_active_ss_cfg().get("torque", 75))
     if cmd == "lock":
         if _saved_ss_before_lock is None: _saved_ss_before_lock = cur_m
@@ -97,7 +97,7 @@ def process_smartshift_ipc(fd, slot):
         _saved_ss_before_lock = None
         _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, m, t1, pct)
     elif cmd == "toggle":
-        nxt = 1 if cur_m == 2 else 2
+        nxt = 1 if next(iter(cur_m)) == 2 else 2
         thr = max(1, min(254, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 15
         _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, nxt, thr, pct)
         _save_ss_state(nxt == 2, thr if nxt == 2 else None)
