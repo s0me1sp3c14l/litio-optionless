@@ -87,7 +87,15 @@ def _open_any_mx():
         if os.path.exists(u) and os.path.exists(r):
             ut = open(u).read().upper()
             if ("C548" in ut or "C52B" in ut) and b'\x06\x00\xff\x09\x02' in open(r, 'rb').read():
-                for sl in range(1, 7): res.append((p, sl))
+                try:
+                    fd = os.open(p, os.O_RDWR | os.O_NONBLOCK)
+                    for sl in range(1, 7):
+                        os.write(fd, bytes([0x11, sl, 0x00, 0x0A, 0x21, 0x11]) + bytes(14))
+                        if select.select([fd], [], [], 0.04)[0]:
+                            d = os.read(fd, 64)
+                            if len(d) >= 5 and d.startswith(bytes([0x11, sl, 0x00])) and d[4] != 0: res.append((p, sl))
+                    os.close(fd)
+                except Exception: pass
             elif any(pid in ut for pid in ("0000046D:0000B042", "0000046D:0000B034", "0000046D:0000B019")):
                 res.append((p, 0xFF))
     return res

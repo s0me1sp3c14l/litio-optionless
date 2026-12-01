@@ -486,7 +486,7 @@ class LitioOptionlessWindow(QMainWindow):
         foot = QHBoxLayout(); foot.addStretch(); no_b = QPushButton(tr("Abbrechen")); no_b.setObjectName("SecondaryBtn"); no_b.clicked.connect(ov.deleteLater); foot.addWidget(no_b); ok_b = QPushButton(tr("Speichern")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(lambda: (self.save_current_slot(), ov.deleteLater())); foot.addWidget(ok_b); cl.addLayout(foot); ov.show()
     def build_scroll_tab(self):
         p = QWidget(); l = QVBoxLayout(p); l.setContentsMargins(28, 24, 28, 24); c = QFrame(); c.setObjectName("Card"); cl = QVBoxLayout(c); cl.setContentsMargins(24, 22, 24, 22); cl.setSpacing(16)
-        h = QLabel(tr("Zeigen && Scrollen")); h.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC;"); cl.addWidget(h)
+        h = QLabel(tr("Zeigen & Scrollen")); h.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC;"); cl.addWidget(h)
         dpi_val = int(self.config.get("dpi", 1200))
         self.dpi_lbl = QLabel(tr("Zeigergeschwindigkeit (DPI): {v} DPI").format(v=dpi_val)); self.dpi_lbl.setStyleSheet("font-weight: 600;"); cl.addWidget(self.dpi_lbl)
         self.dpi_slider = QSlider(Qt.Orientation.Horizontal); self.dpi_slider.setRange(400, 4000); self.dpi_slider.setSingleStep(100); self.dpi_slider.setValue(dpi_val)
@@ -642,6 +642,18 @@ class LitioOptionlessWindow(QMainWindow):
             for k, v in raw.items():
                 if isinstance(v, dict) and "buttons" in v: self.config["profiles"][k] = v
             self._sync_profiles_ui()
+    def show_toast(self, msg):
+        from PyQt6.QtWidgets import QGraphicsOpacityEffect
+        from PyQt6.QtCore import QPropertyAnimation
+        t = QLabel(msg, self); t.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        t.setStyleSheet("background: rgba(124, 58, 237, 235); color: #FFFFFF; font-weight: 700; font-size: 13px; padding: 10px 22px; border-radius: 18px; border: 1px solid rgba(255,255,255,65);")
+        t.adjustSize(); t.move((self.width() - t.width()) // 2, self.height() - t.height() - 56); t.show()
+        eff = QGraphicsOpacityEffect(t); t.setGraphicsEffect(eff)
+        anim = QPropertyAnimation(eff, b"opacity", t); anim.setDuration(260); anim.setStartValue(0.0); anim.setEndValue(1.0); anim.start()
+        def _out():
+            a2 = QPropertyAnimation(eff, b"opacity", t); a2.setDuration(360); a2.setStartValue(1.0); a2.setEndValue(0.0); a2.finished.connect(t.deleteLater); a2.start()
+        QTimer.singleShot(1600, _out)
+
     def apply_hw(self):
         ensure_daemon_running()
         dpi = self.dpi_slider.value(); thr = self.ss_slider.value(); tq = self.tq_slider.value(); inv = self.inv_scroll_cb.isChecked()
