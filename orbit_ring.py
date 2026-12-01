@@ -107,7 +107,7 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and self._gauge == "pwr" and self._gauge == 100 else None); _pt.start(45)
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and self._gauge == ("pwr", 100, "MAX") else None); _pt.start(45)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
