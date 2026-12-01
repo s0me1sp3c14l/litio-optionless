@@ -64,7 +64,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
                 try: os.kill(int(open(pid_f).read().strip()), signal.SIGTERM); return
                 except Exception: os.remove(pid_f)
             execute_action._orb_t0 = time.monotonic()
-            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py", slot], stderr=open("/tmp/litio_orbit.log", "w"))
+            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), slot], stderr=open("/tmp/litio_orbit.log", "w"))
         elif os.path.exists(pid_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
             try: os.kill(int(open(pid_f).read().strip()), signal.SIGUSR1)
             except Exception: pass
