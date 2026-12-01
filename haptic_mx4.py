@@ -63,10 +63,9 @@ def queue_smartshift_cmd(cmd, active=True, threshold=15):
     except Exception: pass
 
 def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
-    r1 = _hid_xfer(fd, bytes([0x11, slot, 17, (2 << 4) | 0x0A, mode, thr, 15]), wait=0.1)
-    lv7 = max(1, min(7, round(pct * 7 / 100))) if mode == 2 else 0
-    r2 = _hid_xfer(fd, bytes([0x11, slot, 22, (2 << 4) | 0x0A, lv7]), wait=0.1)
-    print("[SS-IPC] 17->", list(r1) if r1 else None, "22->", list(r2) if r2 else None, flush=True)
+    tq_ss = max(10, min(75, round(10 + (pct / 100.0) * 65))) if mode == 2 else 14
+    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, thr, 16, tq_ss]), wait=0.12)
+    print("[SS-IPC] 0x2111:", (mode, thr, 16, tq_ss), "->", list(r1) if r1 else None, flush=True)
 
 def process_smartshift_ipc(fd, slot):
     global _saved_ss_before_lock
