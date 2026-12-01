@@ -154,12 +154,14 @@ def _open_any_mx():
                 res.append((p, 0xFF))
     return res
 
-def _hid_xfer(fd, pkt, wait=0.35):
+def _hid_xfer(fd, pkt, wait=0.25):
+    h0, h1, h2, *_ = pkt
+    hdr = bytes([h0, h1, h2])
     os.write(fd, pkt.ljust(20, b'\x00')); t0 = time.time()
     while time.time() - t0 < wait:
-        if select.select([fd], [], [], 0.05)[0]:
+        if select.select([fd], [], [], 0.04)[0]:
             d = os.read(fd, 64)
-            if len(d) >= 7 and d.startswith(pkt[:3]): return d
+            if len(d) >= 7 and d.startswith(hdr): return d
     return None
 
 def _ss_feat(fd, sl):
