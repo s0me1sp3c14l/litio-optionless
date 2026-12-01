@@ -65,9 +65,7 @@ def queue_smartshift_cmd(cmd, active=True, threshold=15):
 def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
     ad = 50 if (mode == 2 and (thr == 0 or thr >= 50)) else (max(1, min(50, int(thr))) if mode == 2 else 1)
     r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, 15]), wait=0.12)
-    lv = max(10, min(100, int(pct))) if mode == 2 else 0
-    _hid_xfer(fd, bytes([0x11, slot, 0x0B, 0x2A, 1 if mode == 2 else 0, lv]), wait=0.08)
-    print("[SS-IPC] 0x2111:", (mode, ad, 15), "haptic:", lv, "->", list(r1) if r1 else None, flush=True)
+    print("[SS-IPC] 0x2111:", (mode, ad, 15), "->", list(r1) if r1 else None, flush=True)
 
 def process_smartshift_ipc(fd, slot):
     global _saved_ss_before_lock
