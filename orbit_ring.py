@@ -202,7 +202,7 @@ class OrbitRingOverlay(QWidget):
         p.drawPath(ring.subtracted(hole))
         g = getattr(self, "_gauge", None)
         if g:
-            kind, val = g, g; g_txt = g if len(g) > 2 else g_txt
+            kind, val, *rest = g; g_txt = next(iter(rest), f"{val}%")
             if kind == "pwr":
                 pulse = 0.72 + 0.28 * math.sin(time.monotonic() * 7.5) if val >= 100 else 1.0
                 if val <= 40: glow, edge, core, hi = QColor(34,197,94,85), QColor("#14532D"), QColor("#22C55E"), QColor(220,252,231,130)
