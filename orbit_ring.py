@@ -40,10 +40,10 @@ def _resolve_icon(wm, is_global):
     return ic if not ic.isNull() else QIcon.fromTheme("application-x-executable")
 
 class OrbitRingOverlay(QWidget):
-    def __init__(self, slots, center_act="", app_icon=None):
+    def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon()
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -52,7 +52,7 @@ class OrbitRingOverlay(QWidget):
         pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
         self.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         self.setMouseTracking(True)
-        outer = QRegion(4, 4, 432, 432, QRegion.RegionType.Ellipse)
+        outer = QRegion(0, 0, 440, 440)
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
         self.setMask(outer.subtracted(inner).united(QRegion(152, 188, 136, 64)))
 
@@ -110,11 +110,11 @@ class OrbitRingOverlay(QWidget):
         if 0 <= self.hovered < len(self.slots):
             act = self.slots[self.hovered].get("action", "")
             if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
-                litio_daemon.execute_action("XF86AudioRaiseVolume" if up else "XF86AudioLowerVolume", 3, True); QTimer.singleShot(60, self._refresh_gauge); return
+                litio_daemon.execute_action("fine_vol_up" if up else "fine_vol_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
             if act in ("mic_mute", "mic_vol_up", "mic_vol_down"):
-                litio_daemon.execute_action("mic_vol_up" if up else "mic_vol_down", 3, True); QTimer.singleShot(60, self._refresh_gauge); return
+                litio_daemon.execute_action("mic_vol_up" if up else "mic_vol_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
             if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
-                litio_daemon.execute_action("XF86MonBrightnessUp" if up else "XF86MonBrightnessDown", 3, True); QTimer.singleShot(60, self._refresh_gauge); return
+                litio_daemon.execute_action("bri_up" if up else "bri_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
             if act in ("power_profile_cycle", "sys_power"):
                 litio_daemon.execute_action("power_profile_cycle", 3, True); return
         if getattr(self, "_c_held", False) and self.center_act:
@@ -161,6 +161,7 @@ class OrbitRingOverlay(QWidget):
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 23 if act else 21))
             p.drawText(QRectF(bx - rb, by - rb, rb * 2, rb * 2), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
 
+        if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
         for bx, by, rb, act, item in b_pos:
             lbl = i18n.tr(item.get("label", "")); lr = QRectF(max(4.0, min(304.0, bx - 66)), by + rb - 15, 132, 30)
@@ -171,8 +172,8 @@ class OrbitRingOverlay(QWidget):
             p.drawText(lr, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
 
 class OrbitVisualPad(QWidget):
-    def __init__(self, slots, on_pick):
-        super().__init__(); self.slots, self.on_pick, self.sel = slots, on_pick, 0
+    def __init__(self, slots, on_pick, show_labels=True):
+        super().__init__(); self.slots, self.on_pick, self.sel, self.show_labels = slots, on_pick, 0, show_labels
         self.setFixedSize(310, 310); self.setCursor(Qt.CursorShape.PointingHandCursor)
     def mousePressEvent(self, ev):
         for i in range(8):
@@ -181,35 +182,40 @@ class OrbitVisualPad(QWidget):
                 self.sel = i; self.on_pick(i); self.update(); break
     def paintEvent(self, ev):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        ring = QPainterPath(); ring.addEllipse(QPointF(155, 155), 132, 132)
-        hole = QPainterPath(); hole.addEllipse(QPointF(155, 155), 72, 72)
-        p.setPen(QPen(QColor(147, 51, 234, 120), 1.5)); p.setBrush(QBrush(QColor(22, 18, 30, 210)))
-        p.drawPath(ring.subtracted(hole))
+        ring = QPainterPath(); ring.addEllipse(QPointF(155, 155), 132, 132); hole = QPainterPath(); hole.addEllipse(QPointF(155, 155), 72, 72)
+        p.setPen(QPen(QColor(147, 51, 234, 120), 1.5)); p.setBrush(QBrush(QColor(22, 18, 30, 210))); p.drawPath(ring.subtracted(hole))
+        b_pos = []
         for i, item in enumerate(self.slots[:8]):
-            rad = math.radians(i * 45 - 90); bx, by = 155 + math.cos(rad) * 102, 155 + math.sin(rad) * 102; act = (i == self.sel)
-            p.setPen(QPen(QColor("#F3E8FF" if act else "#7E22CE"), 2.2 if act else 1.4))
-            p.setBrush(QBrush(QColor("#9333EA" if act else "#231E30")))
-            p.drawEllipse(QPointF(bx, by), 36 if act else 33, 36 if act else 33)
-            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 15))
-            p.drawText(QRectF(bx - 33, by - 25, 66, 26), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
-            p.setPen(QColor("#FFFFFF" if act else "#EDE8F5")); p.setFont(QFont("Sans", 7, QFont.Weight.Bold if act else QFont.Weight.Normal))
-            p.drawText(QRectF(bx - 30, by + 3, 60, 24), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, i18n.tr(item.get("label", "")))
+            rad = math.radians(i * 45 - 90); bx, by = 155 + math.cos(rad) * 102, 155 + math.sin(rad) * 102; act = (i == self.sel); rb = 36 if act else 33; b_pos.append((bx, by, rb, act, item))
+            p.setPen(QPen(QColor("#F3E8FF" if act else "#7E22CE"), 2.2 if act else 1.4)); p.setBrush(QBrush(QColor("#9333EA" if act else "#231E30"))); p.drawEllipse(QPointF(bx, by), rb, rb)
+            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 17 if act else 15)); p.drawText(QRectF(bx - rb, by - rb, rb * 2, rb * 2), Qt.AlignmentFlag.AlignCenter, item.get("icon", "•"))
+        if not getattr(self, "show_labels", True): return
+        lf = QFont("Sans", 7, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
+        for bx, by, rb, act, item in b_pos:
+            lbl = i18n.tr(item.get("label", "")); lr = QRectF(max(2.0, min(224.0, bx - 42)), by + rb - 11, 84, 24); p.setPen(QColor("#0B0812"))
+            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(lr.translated(dx_o, dy_o), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
+            p.setPen(QColor("#F3E8FF" if act else "#D8B4FE")); p.drawText(lr, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
 
-def get_active_orbit_slots(cfg):
+def get_active_orbit_slots(cfg, slot=""):
     wm = litio_daemon.active_wm_class()
-    for name, pd in cfg.get("profiles", {}).items():
-        if name != "Global (Standard)" and (pd.get("orbit_ring") or pd.get("orbit_center")):
-            wms = [w.strip().lower() for w in pd.get("wm_classes", []) if w.strip()] or [name.lower()]
-            if any(w in wm for w in wms):
-                return pd.get("orbit_ring") or cfg.get("orbit_ring", DEFAULT_SLOTS), pd.get("orbit_center", ""), _resolve_icon(wm, False)
-    return cfg.get("orbit_ring", DEFAULT_SLOTS), cfg.get("orbit_center", ""), _resolve_icon(wm, True)
+    for pname, pdata in cfg.get("profiles", {}).items():
+        if pname == "Global (Standard)": continue
+        wmc = pdata.get("wm_class", "").strip().lower()
+        if wmc and wmc in wm:
+            sl = (pdata.get("orbit_rings", {}).get(slot) if slot else None) or pdata.get("orbit_ring")
+            ca = (pdata.get("orbit_centers", {}).get(slot) if slot else None) or pdata.get("orbit_center", "")
+            if sl: return sl, ca, _resolve_icon(wm, False)
+    g_sl = (cfg.get("orbit_rings", {}).get(slot) if slot else None) or cfg.get("orbit_ring", DEFAULT_SLOTS)
+    g_ca = (cfg.get("orbit_centers", {}).get(slot) if slot else None) or cfg.get("orbit_center", "")
+    return g_sl, g_ca, _resolve_icon(wm, True)
 
 if __name__ == "__main__":
     open(PID_FILE, "w").write(str(os.getpid()))
     app = QApplication(sys.argv)
     cfg = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
-    sl, ca, ic = get_active_orbit_slots(cfg)
-    w = OrbitRingOverlay(sl, ca, ic)
+    slot_arg = next(iter(sys.argv[1:]), "")
+    sl, ca, ic = get_active_orbit_slots(cfg, slot_arg)
+    w = OrbitRingOverlay(sl, ca, ic, cfg.get("orbit_show_labels", True), cfg.get("orbit_show_osd", True))
     signal.signal(signal.SIGUSR1, lambda *_: QTimer.singleShot(0, w.trigger_and_close))
     signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, QApplication.quit))
     t = QTimer(); t.timeout.connect(lambda: w._update_hover(QCursor.pos().x(), QCursor.pos().y())); t.start(25)

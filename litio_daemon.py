@@ -53,7 +53,7 @@ def send_combo(sc):
         try: KB.release(keyboard.Key.shift_l); KB.release(keyboard.Key.shift_r)
         except Exception: pass
 
-def execute_action(sc, step=3, pressed=True):
+def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if not sc or sc in ("none", "gesture_mode"): return
     if sc == "smartshift_toggle" and pressed:
         haptic_mx4.toggle_smartshift(); return
@@ -64,7 +64,7 @@ def execute_action(sc, step=3, pressed=True):
                 try: os.kill(int(open(pid_f).read().strip()), signal.SIGTERM); return
                 except Exception: os.remove(pid_f)
             execute_action._orb_t0 = time.monotonic()
-            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py")], stderr=open("/tmp/litio_orbit.log", "w"))
+            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py", slot], stderr=open("/tmp/litio_orbit.log", "w"))
         elif os.path.exists(pid_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
             try: os.kill(int(open(pid_f).read().strip()), signal.SIGUSR1)
             except Exception: pass
@@ -72,11 +72,15 @@ def execute_action(sc, step=3, pressed=True):
     if sc in HOLD_MAP:
         KB.press(HOLD_MAP[sc]) if pressed else KB.release(HOLD_MAP[sc]); return
     if not pressed: return
+    os.environ["LITIO_OSD"] = "1" if show_osd else "0"
     if sc in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
         subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc])
+    elif sc in ("bri_up", "bri_down"):
+        st = "+5%" if sc == "bri_up" else "-5%"
+        subprocess.Popen(["bash", "-c", f"brightnessctl set {st} >/dev/null 2>&1 || xdotool key --clearmodifiers {'XF86MonBrightnessUp' if sc == 'bri_up' else 'XF86MonBrightnessDown'}"])
     elif sc in ("fine_vol_up", "fine_vol_down"):
         step_s = "+2%" if sc == "fine_vol_up" else "-2%"
-        subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
+        subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
     elif sc in ("sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings"):
         de = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
         cmds = {
@@ -92,10 +96,10 @@ def execute_action(sc, step=3, pressed=True):
     elif sc == "power_profile_cycle":
         subprocess.Popen(["bash", "-c", "cur=$(powerprofilesctl get 2>/dev/null); case $cur in power-saver) nxt=balanced; lbl='Balanced';; balanced) nxt=performance; lbl='Performance';; *) nxt=power-saver; lbl='Power Saver';; esac; powerprofilesctl set $nxt 2>/dev/null && notify-send -t 1800 -h string:x-canonical-private-synchronous:litio-pwr 'Power Profile' \"$lbl\" || (cinnamon-settings power || gnome-control-center power || systemsettings kcm_powerdevilprofilesconfig)"])
     elif sc == "mic_mute":
-        subprocess.Popen(["bash", "-c", "pactl set-source-mute @DEFAULT_SOURCE@ toggle; m=$(pactl get-source-mute @DEFAULT_SOURCE@ | awk '{print $2}'); [ \"$m\" = yes ] && ic=microphone-sensitivity-muted-symbolic || ic=microphone-sensitivity-high-symbolic; gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{'icon': <'$ic'>}\" >/dev/null 2>&1 || notify-send -t 1200 -i $ic -h string:x-canonical-private-synchronous:litio-mic 'Microphone' \"$m\""])
+        subprocess.Popen(["bash", "-c", "pactl set-source-mute @DEFAULT_SOURCE@ toggle; m=$(pactl get-source-mute @DEFAULT_SOURCE@ | awk '{print $2}'); [ \"$m\" = yes ] && ic=microphone-sensitivity-muted-symbolic || ic=microphone-sensitivity-high-symbolic; true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{'icon': <'$ic'>}\" >/dev/null 2>&1 || notify-send -t 1200 -i $ic -h string:x-canonical-private-synchronous:litio-mic 'Microphone' \"$m\""])
     elif sc in ("mic_vol_up", "mic_vol_down"):
         st = "+5%" if sc == "mic_vol_up" else "-5%"
-        subprocess.Popen(["bash", "-c", f"pactl set-source-volume @DEFAULT_SOURCE@ {st}; v=$(pactl get-source-volume @DEFAULT_SOURCE@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-source-volume @DEFAULT_SOURCE@ 150% && v=150; ov=$((v*100/150)); gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'microphone-sensitivity-high-symbolic'>, 'level': <int32 $ov>}}\" >/dev/null 2>&1 || notify-send -t 1000 -i microphone-sensitivity-high-symbolic -h int:value:$v -h string:x-canonical-private-synchronous:litio-mic 'Mic Volume' \"$v%\""])
+        subprocess.Popen(["bash", "-c", f"pactl set-source-volume @DEFAULT_SOURCE@ {st}; v=$(pactl get-source-volume @DEFAULT_SOURCE@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-source-volume @DEFAULT_SOURCE@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'microphone-sensitivity-high-symbolic'>, 'level': <int32 $ov>}}\" >/dev/null 2>&1 || ( [ \"$LITIO_OSD\" != \"0\" ] && notify-send -t 1000 -i microphone-sensitivity-high-symbolic -h int:value:$v -h string:x-canonical-private-synchronous:litio-mic 'Mic Volume' \"$v%\" )"])
     elif sc == "system_lock": subprocess.Popen(["loginctl", "lock-session"])
     elif sc == "system_suspend": subprocess.Popen(["systemctl", "suspend"])
     elif sc in ("%", "percent"): subprocess.Popen(["xdotool", "key", "--clearmodifiers", "percent"])

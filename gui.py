@@ -350,15 +350,17 @@ class LitioOptionlessWindow(QMainWindow):
     def open_orbit_overlay(self):
         import orbit_ring, copy
         ov = QFrame(self); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("background-color: rgba(12, 10, 18, 220);")
-        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(720, 430); card.move((self.width() - 720) // 2, (self.height() - 430) // 2)
+        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(760, 480); card.move((self.width() - 760) // 2, (self.height() - 480) // 2)
         cl = QVBoxLayout(card); cl.setContentsMargins(24, 20, 24, 20); cl.setSpacing(14)
-        top_o = QHBoxLayout(); hdr = QLabel(tr("Orbit-Ring:")); hdr.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC; background: transparent;"); top_o.addWidget(hdr)
+        top_o = QHBoxLayout(); slot_k = self.current_slot
+        hdr = QLabel(f"{tr('Orbit-Ring')} — {ACTION_LABELS.get(slot_k, slot_k)}:"); hdr.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC; background: transparent;"); top_o.addWidget(hdr)
         op_cb = QComboBox(); op_cb.addItems(list(self.config["profiles"].keys())); op_cb.setCurrentText(self.prof_combo.currentText()); top_o.addWidget(op_cb)
         tpl_cb = QComboBox(); tpl_cb.addItem(tr("Vorlage laden...")); [tpl_cb.addItem(k) for k in orbit_ring.ORBIT_TEMPLATES]; top_o.addWidget(tpl_cb)
         rst_b = QPushButton(tr("Global nutzen")); rst_b.setObjectName("SecondaryBtn"); top_o.addWidget(rst_b); cl.addLayout(top_o)
         def _get_slots(pn):
-            raw = self.config["profiles"].get(pn, {}).get("orbit_ring") if pn != "Global (Standard)" else self.config.get("orbit_ring")
-            s = copy.deepcopy(raw if raw else self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
+            pd = self.config["profiles"].get(pn, {}) if pn != "Global (Standard)" else self.config
+            raw = pd.get("orbit_rings", {}).get(slot_k) or pd.get("orbit_ring")
+            s = copy.deepcopy(raw if raw else self.config.get("orbit_rings", {}).get(slot_k) or self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
             while len(s) < 8: s.append({"icon": "•", "label": "", "action": ""})
             return s
         slots = _get_slots(op_cb.currentText())
@@ -383,7 +385,22 @@ class LitioOptionlessWindow(QMainWindow):
         ce = QLineEdit(); ce.setPlaceholderText("z. B. Control_L oder space")
         init_c = self.config["profiles"].get(op_cb.currentText(), {}).get("orbit_center", "") if op_cb.currentText() != "Global (Standard)" else self.config.get("orbit_center", "")
         ce.setText(init_c); ce_cb.currentIndexChanged.connect(lambda i: ce.setText(ce_cb.itemData(i)) if i > 0 else None)
-        crow.addWidget(ce_cb); crow.addWidget(ce); ctrl.addLayout(crow); ctrl.addStretch()
+        crow.addWidget(ce_cb); crow.addWidget(ce); ctrl.addLayout(crow)
+        tip_lbl = QLabel(""); tip_lbl.setWordWrap(True); tip_lbl.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); ctrl.addWidget(tip_lbl)
+        def _upd_tip(act_s):
+            if act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live mit Neon-Tacho."))
+            elif act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live mit Neon-Tacho."))
+            elif act_s in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live mit Neon-Tacho."))
+            elif act_s in ("power_profile_cycle", "sys_power"):
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
+            else: tip_lbl.setText("")
+        _upd_tip(init_act)
+        chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config.get("orbit_show_labels", True))
+        chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config.get("orbit_show_osd", True))
+        ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addStretch()
         def _fill_presets(pn):
             pre.blockSignals(True); pre.clear()
             plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
@@ -395,11 +412,12 @@ class LitioOptionlessWindow(QMainWindow):
             ie.blockSignals(True); le.blockSignals(True); ae.blockSignals(True)
             ie.setText(slots[i].get("icon", "•")); le.setText(slots[i].get("label", "")); ae.setText(slots[i].get("action", ""))
             idx = pre.findData(slots[i].get("action", "")); pre.blockSignals(True); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
-            ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False)
-        pad = orbit_ring.OrbitVisualPad(slots, _pick); body.addWidget(pad)
+            ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False); _upd_tip(slots[i].get("action", ""))
+        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked()); body.addWidget(pad)
+        chk_lbl.toggled.connect(lambda v: (setattr(pad, "show_labels", v), pad.update()))
         ie.textChanged.connect(lambda v: (slots[pad.sel].update({"icon": v}), pad.update()))
         le.textChanged.connect(lambda v: (slots[pad.sel].update({"label": v}), pad.update()))
-        ae.textChanged.connect(lambda v: slots[pad.sel].update({"action": v}))
+        ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v)))
         pre.currentIndexChanged.connect(lambda i: ae.setText(pre.itemData(i)) if i > 0 else None)
         body.addLayout(ctrl, 1); cl.addLayout(body)
         br = QHBoxLayout(); br.addStretch()
@@ -412,12 +430,16 @@ class LitioOptionlessWindow(QMainWindow):
             slots[:] = copy.deepcopy(orbit_ring.ORBIT_TEMPLATES[tpl_cb.itemText(idx)]); pad.slots = slots; pad.update(); _pick(pad.sel); tpl_cb.setCurrentIndex(0)
         def _reset_glob():
             pn = op_cb.currentText()
-            if pn != "Global (Standard)": self.config["profiles"][pn].pop("orbit_ring", None); _reload_prof(pn)
+            if pn != "Global (Standard)":
+                self.config["profiles"][pn].get("orbit_rings", {}).pop(slot_k, None)
+                self.config["profiles"][pn].pop("orbit_ring", None); _reload_prof(pn)
         op_cb.currentTextChanged.connect(_reload_prof); tpl_cb.currentIndexChanged.connect(_apply_tpl); rst_b.clicked.connect(_reset_glob)
         def _save():
             pn = op_cb.currentText()
-            if pn == "Global (Standard)": self.config["orbit_ring"] = slots; self.config["orbit_center"] = ce.text().strip()
-            else: self.config["profiles"][pn]["orbit_ring"] = slots; self.config["profiles"][pn]["orbit_center"] = ce.text().strip()
+            trg = self.config if pn == "Global (Standard)" else self.config["profiles"][pn]
+            trg.setdefault("orbit_rings", {})[slot_k] = slots; trg["orbit_ring"] = slots
+            trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip(); trg["orbit_center"] = ce.text().strip()
+            self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked()
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton(tr("Orbit speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton(tr("Abbrechen")); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)

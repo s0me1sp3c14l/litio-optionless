@@ -167,5 +167,11 @@
   "Audio": "Aŭdio",
   "Mikrofon": "Mikrofono",
   "Energie": "Energio",
-  "Updates": "Ĝisdatigoj"
+  "Updates": "Ĝisdatigoj",
+  "Beschriftungen unter Bubbles anzeigen": "Montri etikedojn sub vezikoj",
+  "System-OSD zusätzlich anzeigen": "Ankaŭ montri sisteman OSD",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live mit Neon-Tacho.": "💡 Rulumrada regado: Ŝvebu super ĉi tiu veziko en Orbit kaj rulumu por rekte agordi la laŭtecon per neon-mezurilo.",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live mit Neon-Tacho.": "💡 Rulumrada regado: Ŝvebu super ĉi tiu veziko en Orbit kaj rulumu por rekte agordi la mikrofon-nivelon.",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live mit Neon-Tacho.": "💡 Rulumrada regado: Ŝvebu super ĉi tiu veziko en Orbit kaj rulumu por rekte agordi la helecon per neon-mezurilo.",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um.": "💡 Rulumrada regado: Ŝvebu super ĉi tiu veziko en Orbit kaj rulumu por ŝanĝi la energi-profilon."
 }

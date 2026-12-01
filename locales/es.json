@@ -167,5 +167,11 @@
   "Audio": "Audio",
   "Mikrofon": "Micrófono",
   "Energie": "Energía",
-  "Updates": "Actualizaciones"
+  "Updates": "Actualizaciones",
+  "Beschriftungen unter Bubbles anzeigen": "Mostrar etiquetas bajo las burbujas",
+  "System-OSD zusätzlich anzeigen": "Mostrar también OSD del sistema",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live mit Neon-Tacho.": "💡 Control con rueda: Pasa el cursor sobre esta burbuja en Orbit y gira la rueda para ajustar el volumen en vivo.",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live mit Neon-Tacho.": "💡 Control con rueda: Pasa el cursor sobre esta burbuja en Orbit y gira la rueda para ajustar el micrófono en vivo.",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live mit Neon-Tacho.": "💡 Control con rueda: Pasa el cursor sobre esta burbuja en Orbit y gira la rueda para ajustar el brillo en vivo.",
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um.": "💡 Control con rueda: Pasa el cursor sobre esta burbuja en Orbit y gira la rueda para cambiar el perfil de energía."
 }
