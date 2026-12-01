@@ -95,9 +95,24 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
         subprocess.Popen(["bash", "-c", " || ".join(cmds)])
     elif sc in ("power_profile_cycle", "power_profile_up", "power_profile_down"):
         mode = "up" if sc == "power_profile_up" else ("down" if sc == "power_profile_down" else "cycle")
-        subprocess.Popen(["bash", "-c", f"cur=$(powerprofilesctl get 2>/dev/null); m={mode}; if [ \"$m\" = up ]; then case $cur in power-saver) nxt=balanced;; *) nxt=performance;; esac; elif [ \"$m\" = down ]; then case $cur in performance) nxt=balanced;; *) nxt=power-saver;; esac; else case $cur in power-saver) nxt=balanced;; balanced) nxt=performance;; *) nxt=power-saver;; esac; fi; [ \"$nxt\" != \"$cur\" ] && powerprofilesctl set $nxt 2>/dev/null; [ \"$LITIO_OSD\" != \"0\" ] && notify-send -t 1500 -h string:x-canonical-private-synchronous:litio-pwr 'Power Profile' \"$nxt\""])
-    elif False:
-        subprocess.Popen(["bash", "-c", "cur=$(powerprofilesctl get 2>/dev/null); case $cur in power-saver) nxt=balanced; lbl='Balanced';; balanced) nxt=performance; lbl='Performance';; *) nxt=power-saver; lbl='Power Saver';; esac; powerprofilesctl set $nxt 2>/dev/null && notify-send -t 1800 -h string:x-canonical-private-synchronous:litio-pwr 'Power Profile' \"$lbl\" || (cinnamon-settings power || gnome-control-center power || systemsettings kcm_powerdevilprofilesconfig)"])
+        def _do_pwr(m=mode, osd=show_osd):
+            import shutil
+            if shutil.which("powerprofilesctl"):
+                lst = subprocess.check_output(["powerprofilesctl", "list"], text=True, stderr=subprocess.DEVNULL)
+                avail = [x for x in ("power-saver", "balanced", "performance") if f"{x}:" in lst] or ["power-saver", "balanced"]
+                cur = subprocess.check_output(["powerprofilesctl", "get"], text=True, stderr=subprocess.DEVNULL).strip()
+                idx = avail.index(cur) if cur in avail else 0
+                nxt = avail[min(len(avail)-1, idx+1)] if m == "up" else (avail[max(0, idx-1)] if m == "down" else avail[(idx+1) % len(avail)])
+                if nxt != cur: subprocess.run(["powerprofilesctl", "set", nxt], stderr=subprocess.DEVNULL)
+            elif shutil.which("system76-power"):
+                avail = ["battery", "balanced", "performance"]
+                out = subprocess.check_output(["system76-power", "profile"], text=True, stderr=subprocess.DEVNULL).lower()
+                cur = next((x for x in avail if x in out), "balanced"); idx = avail.index(cur)
+                nxt = avail[min(2, idx+1)] if m == "up" else (avail[max(0, idx-1)] if m == "down" else avail[(idx+1) % 3])
+                if nxt != cur: subprocess.run(["system76-power", "profile", nxt], stderr=subprocess.DEVNULL)
+            else: return
+            if osd: subprocess.Popen(["notify-send", "-t", "1400", "-h", "string:x-canonical-private-synchronous:litio-pwr", "Power Profile", nxt])
+        threading.Thread(target=_do_pwr, daemon=True).start()
     elif sc == "mic_mute":
         subprocess.Popen(["bash", "-c", "pactl set-source-mute @DEFAULT_SOURCE@ toggle; m=$(pactl get-source-mute @DEFAULT_SOURCE@ | awk '{print $2}'); [ \"$m\" = yes ] && ic=microphone-sensitivity-muted-symbolic || ic=microphone-sensitivity-high-symbolic; true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{'icon': <'$ic'>}\" >/dev/null 2>&1 || notify-send -t 1200 -i $ic -h string:x-canonical-private-synchronous:litio-mic 'Microphone' \"$m\""])
     elif sc in ("mic_vol_up", "mic_vol_down"):

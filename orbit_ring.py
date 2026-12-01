@@ -107,7 +107,7 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and self._gauge == ("pwr", 100, "MAX") else None); _pt.start(45)
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and self._gauge == ("pwr", 100, "MAX") else None); _pt.start(140)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -210,7 +210,7 @@ class OrbitRingOverlay(QWidget):
                 else: glow, edge, core, hi = QColor(239,68,68,int(145*pulse)), QColor("#7F1D1D"), QColor(239,68,68,int(255*pulse)), QColor(254,202,202,int(190*pulse))
             elif getattr(self, "use_sys_color", False): glow, edge, core, hi = th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]
             else: glow, edge, core, hi = {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
-            arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
+            arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.3 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
             for col_i, w_i in ((glow, 42), (edge, 33), (core, 24), (hi, 6)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -257,7 +257,10 @@ class OrbitVisualPad(QWidget):
                     out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k == "vol" else "get-source-volume", "@DEFAULT_SINK@" if k == "vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
                     m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
                 elif k == "pwr":
-                    pm = litio_daemon.subprocess.check_output(["powerprofilesctl", "get"], text=True).strip()
+                    import shutil
+                    if shutil.which("powerprofilesctl"): pm = litio_daemon.subprocess.check_output(["powerprofilesctl", "get"], text=True).strip()
+                    elif shutil.which("system76-power"): out = litio_daemon.subprocess.check_output(["system76-power", "profile"], text=True).lower(); pm = "power-saver" if "battery" in out else ("performance" if "performance" in out else "balanced")
+                    else: pm = "balanced"
                     val = 34 if pm == "power-saver" else (100 if pm == "performance" else 67)
                     self._gauge = ("pwr", val, "ECO" if pm == "power-saver" else ("MAX" if pm == "performance" else "BAL")); QTimer.singleShot(0, self.update); return
                 else:
@@ -277,10 +280,13 @@ class OrbitVisualPad(QWidget):
         ring = QPainterPath(); ring.addEllipse(QPointF(155, 155), 132, 132); hole = QPainterPath(); hole.addEllipse(QPointF(155, 155), 72, 72)
         p.setPen(QPen(th["ring_pen"], 1.5)); p.setBrush(QBrush(QColor(22, 18, 30, 210))); p.drawPath(ring.subtracted(hole))
         if getattr(self, "_gauge", None):
-            kind, val = self._gauge
-            glow, edge, core, hi = (th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]) if getattr(self, "use_sys_color", False) else {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
+            kind, val, *rest = self._gauge; g_txt = next(iter(rest), g_txt)
+            if kind == "pwr":
+                glow, edge, core, hi = (QColor(34,197,94,85), QColor("#14532D"), QColor("#22C55E"), QColor(220,252,231,130)) if val <= 40 else ((QColor(234,179,8,85), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,130)) if val < 90 else (QColor(239,68,68,125), QColor("#7F1D1D"), QColor("#EF4444"), QColor(254,202,202,165)))
+            else:
+                glow, edge, core, hi = (th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]) if getattr(self, "use_sys_color", False) else {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((glow, 30), (edge, 23), (core, 17), (hi, 4)): p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53, 53, 204, 204), int(((90 - self.sel * 45) % 360) * 16), -int(round(val * 3.6 * 16)))
+            for col_i, w_i in ((glow, 30), (edge, 23), (core, 17), (hi, 4)): p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53, 53, 204, 204), int(((90 - self.sel * 45) % 360) * 16), -int(round(val * 3.3 * 16)))
             fnt = QFont("Sans", 20, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt); p.setPen(QColor("#0B0812"))
             for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(QRectF(105+dx_o, 133+dy_o, 100, 44), Qt.AlignmentFlag.AlignCenter, g_txt)
             p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(105, 133, 100, 44), Qt.AlignmentFlag.AlignCenter, g_txt)
