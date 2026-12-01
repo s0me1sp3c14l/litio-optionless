@@ -182,5 +182,9 @@
   "── Bearbeiten ──": "── Editing ──",
   "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live.": "💡 Scroll Wheel Control: Hover over this bubble in Orbit & scroll to adjust volume live.",
   "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live.": "💡 Scroll Wheel Control: Hover over this bubble in Orbit & scroll to adjust mic level live.",
-  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live.": "💡 Scroll Wheel Control: Hover over this bubble in Orbit & scroll to adjust brightness live."
+  "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live.": "💡 Scroll Wheel Control: Hover over this bubble in Orbit & scroll to adjust brightness live.",
+  "System": "System",
+  "Energiesparen": "Power Saver",
+  "Ausbalanciert": "Balanced",
+  "Leistung": "Performance"
 }

@@ -39,7 +39,7 @@ def _resolve_icon(wm, is_global):
     ic = _find_icon_file([key, f"org.{key}.{key.capitalize()}", f"{key}-desktop"])
     return ic if not ic.isNull() else QIcon.fromTheme("application-x-executable")
 
-VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","Einstellungen"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit")]
+VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","System / Zahnrad"),("vec:laptop","Laptop / System"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit")]
 
 def draw_orbit_icon(p, rect, icon_str, col, px=22):
     if not str(icon_str).startswith("vec:"):
@@ -58,9 +58,14 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
         for a, b in zip(pts, pts[1:]): p.drawLine(a, b)
     elif k == "power": p.drawArc(QRectF(cx-r*0.72,cy-r*0.72,r*1.44,r*1.44),125*16,290*16); p.drawLine(QPointF(cx,cy-r*0.82),QPointF(cx,cy-r*0.1))
     elif k == "updates": p.drawArc(QRectF(cx-r*0.72,cy-r*0.72,r*1.44,r*1.44),30*16,290*16); p.drawLine(QPointF(cx+r*0.62,cy-r*0.35),QPointF(cx+r*0.62,cy-r*0.72)); p.drawLine(QPointF(cx+r*0.62,cy-r*0.35),QPointF(cx+r*0.26,cy-r*0.35))
-    elif k in ("settings", "brightness"):
+    elif k == "brightness":
         p.drawEllipse(QPointF(cx,cy),r*0.34,r*0.34)
         for a in range(0,360,45): rd=math.radians(a); p.drawLine(QPointF(cx+math.cos(rd)*r*0.54,cy+math.sin(rd)*r*0.54),QPointF(cx+math.cos(rd)*r*0.8,cy+math.sin(rd)*r*0.8))
+    elif k == "settings":
+        p.drawEllipse(QPointF(cx,cy),r*0.26,r*0.26); p.drawEllipse(QPointF(cx,cy),r*0.56,r*0.56)
+        for a in range(0,360,45): rd=math.radians(a); p.drawLine(QPointF(cx+math.cos(rd)*r*0.56,cy+math.sin(rd)*r*0.56),QPointF(cx+math.cos(rd)*r*0.82,cy+math.sin(rd)*r*0.82))
+    elif k == "laptop":
+        p.drawRoundedRect(QRectF(cx-r*0.68,cy-r*0.56,r*1.36,r*0.88),2,2); p.drawLine(QPointF(cx-r*0.86,cy+r*0.44),QPointF(cx+r*0.86,cy+r*0.44))
     elif k == "copy": p.drawRoundedRect(QRectF(cx-r*0.2,cy-r*0.2,r*0.85,r*0.95),2,2); p.drawLine(QPointF(cx-r*0.55,cy+r*0.45),QPointF(cx-r*0.55,cy-r*0.65)); p.drawLine(QPointF(cx-r*0.55,cy-r*0.65),QPointF(cx+r*0.35,cy-r*0.65))
     elif k == "paste": p.drawRoundedRect(QRectF(cx-r*0.58,cy-r*0.52,r*1.16,r*1.32),3,3); p.drawRoundedRect(QRectF(cx-r*0.28,cy-r*0.74,r*0.56,r*0.32),2,2)
     elif k == "cut": p.drawEllipse(QPointF(cx-r*0.42,cy+r*0.45),r*0.24,r*0.24); p.drawEllipse(QPointF(cx+r*0.42,cy+r*0.45),r*0.24,r*0.24); p.drawLine(QPointF(cx-r*0.26,cy+r*0.26),QPointF(cx+r*0.45,cy-r*0.68)); p.drawLine(QPointF(cx+r*0.26,cy+r*0.26),QPointF(cx-r*0.45,cy-r*0.68))
@@ -107,7 +112,7 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and self._gauge == ("pwr", 100, "MAX") else None); _pt.start(140)
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and len(self._gauge) == 3 and self._gauge == "pwr" and self._gauge == 100 else None); _pt.start(140)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -216,7 +221,7 @@ class OrbitRingOverlay(QWidget):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 st_deg = (90 - max(0, self.hovered) * (360 / max(1, len(self.slots)))) % 360
                 p.drawArc(arc_r, int(round(st_deg * 16)), span)
-            fnt = QFont("Sans", 30, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
+            fnt = QFont("Sans", 15 if len(g_txt) > 5 else 30, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
             p.setPen(QColor("#0B0812"))
             for dx_o, dy_o in ((-2,0),(2,0),(0,-2),(0,2),(-1,-1),(1,1),(-1,1),(1,-1)):
                 p.drawText(QRectF(152 + dx_o, 188 + dy_o, 136, 64), Qt.AlignmentFlag.AlignCenter, g_txt)
@@ -246,61 +251,56 @@ class OrbitVisualPad(QWidget):
         super().__init__(); self.slots, self.on_pick, self.sel, self.show_labels, self.use_sys_color, self._gauge = slots, on_pick, 0, show_labels, use_sys_color, None
         self.setFixedSize(310, 310); self.setCursor(Qt.CursorShape.PointingHandCursor); self.refresh_gauge()
     def refresh_gauge(self):
-        if not (0 <= self.sel < len(self.slots)): self._gauge = None; self.update(); return
-        act = self.slots[self.sel].get("action", "")
-        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
+        act = self.slots[self.sel].get("action", "") if 0 <= self.sel < len(self.slots) else ""
+        kind = "vol" if act in ("XF86AudioMute","XF86AudioRaiseVolume","XF86AudioLowerVolume","fine_vol_up","fine_vol_down","sys_sound") else ("mic" if act in ("mic_mute","mic_vol_up","mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp","XF86MonBrightnessDown","sys_display") else ("pwr" if act in ("power_profile_cycle","sys_power") else None)))
         if not kind: self._gauge = None; self.update(); return
         def _poll(k=kind):
             try:
-                import re, glob
+                import re, glob, shutil
                 if k in ("vol", "mic"):
-                    out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k == "vol" else "get-source-volume", "@DEFAULT_SINK@" if k == "vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
-                    m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
+                    out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k=="vol" else "get-source-volume", "@DEFAULT_SINK@" if k=="vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
+                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(100, int(m.group(1))) if m else 0)
                 elif k == "pwr":
-                    import shutil
-                    if shutil.which("powerprofilesctl"): pm = litio_daemon.subprocess.check_output(["powerprofilesctl", "get"], text=True).strip()
-                    elif shutil.which("system76-power"): out = litio_daemon.subprocess.check_output(["system76-power", "profile"], text=True).lower(); pm = "power-saver" if "battery" in out else ("performance" if "performance" in out else "balanced")
-                    else: pm = "balanced"
-                    val = 34 if pm == "power-saver" else (100 if pm == "performance" else 67)
-                    self._gauge = ("pwr", val, "ECO" if pm == "power-saver" else ("MAX" if pm == "performance" else "BAL")); QTimer.singleShot(0, self.update); return
+                    lst = litio_daemon.subprocess.check_output(["powerprofilesctl", "list"], text=True, stderr=litio_daemon.subprocess.DEVNULL) if shutil.which("powerprofilesctl") else ""
+                    avail = [x for x in ("power-saver","balanced","performance") if f"{x}:" in lst] or ["power-saver","balanced"]
+                    pm = litio_daemon.subprocess.check_output(["powerprofilesctl", "get"], text=True).strip() if shutil.which("powerprofilesctl") else "balanced"
+                    self._gauge = ("pwr", int(round(((avail.index(pm) if pm in avail else 0) + 1) * 100 / len(avail))), i18n.tr({"power-saver":"Energiesparen","balanced":"Ausbalanciert","performance":"Leistung"}.get(pm, pm)))
                 else:
                     bdirs = glob.glob("/sys/class/backlight/*")
-                    cur, mx = (int(open(f"{next(iter(bdirs))}/brightness").read()), max(1, int(open(f"{next(iter(bdirs))}/max_brightness").read()))) if bdirs else (int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True)), max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True))))
-                    val = min(100, int(round(cur * 100 / mx)))
-                self._gauge = (k, val); QTimer.singleShot(0, self.update)
+                    cur, mx = (int(open(f"{next(iter(bdirs))}/brightness").read()), max(1, int(open(f"{next(iter(bdirs))}/max_brightness").read()))) if bdirs else (50, 100)
+                    self._gauge = ("bri", min(100, int(round(cur * 100 / mx))))
+                QTimer.singleShot(0, self.update)
             except Exception: pass
         threading.Thread(target=_poll, daemon=True).start()
     def mousePressEvent(self, ev):
         for i in range(8):
             rad = math.radians(i * 45 - 90)
-            if math.hypot(ev.position().x() - (155 + math.cos(rad) * 102), ev.position().y() - (155 + math.sin(rad) * 102)) <= 38:
-                self.sel = i; self.refresh_gauge(); self.on_pick(i); self.update(); break
+            if math.hypot(ev.position().x()-(155+math.cos(rad)*102), ev.position().y()-(155+math.sin(rad)*102)) <= 38: self.sel = i; self.refresh_gauge(); self.on_pick(i); self.update(); break
     def paintEvent(self, ev):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); th = _orbit_theme(getattr(self, "use_sys_color", False))
-        ring = QPainterPath(); ring.addEllipse(QPointF(155, 155), 132, 132); hole = QPainterPath(); hole.addEllipse(QPointF(155, 155), 72, 72)
-        p.setPen(QPen(th["ring_pen"], 1.5)); p.setBrush(QBrush(QColor(22, 18, 30, 210))); p.drawPath(ring.subtracted(hole))
-        if getattr(self, "_gauge", None):
-            kind, val, *rest = self._gauge; g_txt = next(iter(rest), g_txt)
-            if kind == "pwr":
-                glow, edge, core, hi = (QColor(34,197,94,85), QColor("#14532D"), QColor("#22C55E"), QColor(220,252,231,130)) if val <= 40 else ((QColor(234,179,8,85), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,130)) if val < 90 else (QColor(239,68,68,125), QColor("#7F1D1D"), QColor("#EF4444"), QColor(254,202,202,165)))
-            else:
-                glow, edge, core, hi = (th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]) if getattr(self, "use_sys_color", False) else {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
+        ring = QPainterPath(); ring.addEllipse(QPointF(155,155),132,132); hole = QPainterPath(); hole.addEllipse(QPointF(155,155),72,72)
+        p.setPen(QPen(th["ring_pen"], 1.5)); p.setBrush(QBrush(QColor(22,18,30,210))); p.drawPath(ring.subtracted(hole))
+        g = getattr(self, "_gauge", None)
+        if g:
+            kind, val, *rest = g; g_txt = next(iter(rest), f"{val}%")
+            glow, edge, core, hi = ((QColor(34,197,94,85),QColor("#14532D"),QColor("#22C55E"),QColor(220,252,231,130)) if val<=40 else ((QColor(234,179,8,85),QColor("#713F12"),QColor("#EAB308"),QColor(254,249,195,130)) if val<90 else (QColor(239,68,68,125),QColor("#7F1D1D"),QColor("#EF4444"),QColor(254,202,202,165)))) if kind=="pwr" else ((th["g_glow"],th["g_edge"],th["g_core"],th["g_hi"]) if getattr(self,"use_sys_color",False) else {"vol":(QColor(168,85,247,70),QColor("#3B0764"),QColor("#A855F7"),QColor(243,232,255,115)),"mic":(QColor(14,165,233,70),QColor("#0C4A6E"),QColor("#0EA5E9"),QColor(224,242,254,115)),"bri":(QColor(234,179,8,70),QColor("#713F12"),QColor("#EAB308"),QColor(254,249,195,115))}[kind])
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((glow, 30), (edge, 23), (core, 17), (hi, 4)): p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53, 53, 204, 204), int(((90 - self.sel * 45) % 360) * 16), -int(round(val * 3.3 * 16)))
-            fnt = QFont("Sans", 20, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt); p.setPen(QColor("#0B0812"))
-            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(QRectF(105+dx_o, 133+dy_o, 100, 44), Qt.AlignmentFlag.AlignCenter, g_txt)
-            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(105, 133, 100, 44), Qt.AlignmentFlag.AlignCenter, g_txt)
+            for col_i, w_i in ((glow,28),(edge,21),(core,15),(hi,4)): p.setPen(QPen(col_i,w_i,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap)); p.drawArc(QRectF(53,53,204,204),int(((90-self.sel*45)%360)*16),-int(round(val*3.3*16)))
         b_pos = []
         for i, item in enumerate(self.slots[:8]):
-            rad = math.radians(i * 45 - 90); bx, by = 155 + math.cos(rad) * 102, 155 + math.sin(rad) * 102; act = (i == self.sel); rb = 36 if act else 33; b_pos.append((bx, by, rb, act, item))
-            p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.2 if act else 1.4)); p.setBrush(QBrush(th["bub_act"] if act else QColor("#231E30"))); p.drawEllipse(QPointF(bx, by), rb, rb)
-            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
+            rad = math.radians(i*45-90); bx, by = 155+math.cos(rad)*102, 155+math.sin(rad)*102; act = (i==self.sel); rb = 36 if act else 33; b_pos.append((bx,by,rb,act,item))
+            p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"],2.2 if act else 1.4)); p.setBrush(QBrush(th["bub_act"] if act else QColor("#231E30"))); p.drawEllipse(QPointF(bx,by),rb,rb)
+            draw_orbit_icon(p, QRectF(bx-rb,by-rb,rb*2,rb*2), item.get("icon","•"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
+        if g:
+            fnt = QFont("Sans",11 if len(g_txt)>5 else 20,QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt); p.setPen(QColor("#0B0812"))
+            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(QRectF(95+dx_o,133+dy_o,120,44),Qt.AlignmentFlag.AlignCenter,g_txt)
+            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(95,133,120,44),Qt.AlignmentFlag.AlignCenter,g_txt)
         if not getattr(self, "show_labels", True): return
-        lf = QFont("Sans", 7, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
+        lf = QFont("Sans",7,QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
         for bx, by, rb, act, item in b_pos:
-            lbl = i18n.tr(item.get("label", "")); lr = QRectF(max(2.0, min(224.0, bx - 42)), by + rb - 11, 84, 24); p.setPen(QColor("#0B0812"))
-            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(lr.translated(dx_o, dy_o), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
-            p.setPen(th["lbl_act"] if act else th["lbl"]); p.drawText(lr, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
+            lbl = i18n.tr(item.get("label","")); lr = QRectF(max(2.0,min(224.0,bx-42)),by+rb-11,84,24); p.setPen(QColor("#0B0812"))
+            for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(lr.translated(dx_o,dy_o),Qt.AlignmentFlag.AlignHCenter|Qt.AlignmentFlag.AlignTop|Qt.TextFlag.TextWordWrap,lbl)
+            p.setPen(th["lbl_act"] if act else th["lbl"]); p.drawText(lr,Qt.AlignmentFlag.AlignHCenter|Qt.AlignmentFlag.AlignTop|Qt.TextFlag.TextWordWrap,lbl)
 
 def get_active_orbit_slots(cfg, slot=""):
     wm = litio_daemon.active_wm_class()
@@ -341,7 +341,7 @@ ORBIT_TEMPLATES = {
         {"icon": "vec:power", "label": "Energie", "action": "power_profile_cycle"},
         {"icon": "vec:updates", "label": "Updates", "action": "sys_updates"},
         {"icon": "vec:bluetooth", "label": "Bluetooth", "action": "sys_bluetooth"},
-        {"icon": "vec:settings", "label": "Einstellungen", "action": "sys_settings"},
+        {"icon": "vec:settings", "label": "System", "action": "sys_settings"},
     ],
     "Inkscape-Werkzeuge": [
         {"icon": "↖️", "label": "Auswahl", "action": "s"},
