@@ -208,8 +208,9 @@ class MouseVisualWidget(QWidget):
             tx, ty = rx + ax * rw, ry + ay * rh; sx = b.x() + b.width() if side == "left" else b.x(); sy = b.y() + b.height() / 2.0
             sel = (slot == self.sel_slot); p.setPen(QPen(QColor("#A855F7" if sel else "#3B354D"), 2.2 if sel else 1.4)); p.drawLine(QPointF(sx, sy), QPointF(tx, ty))
 
-GESTURE_SHORTCUTS = (
+SLOT_SHORTCUTS = (
     (tr("Benutzerdefiniert..."), ""),
+    (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"),
     (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"),
     (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"),
     (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"),
@@ -238,8 +239,10 @@ GESTURE_SHORTCUTS = (
     (tr("System"), "sys_settings"),
     (tr("Computer sperren"), "system_lock"),
     (tr("Computer Standby"), "system_suspend"),
+    (tr("Global übernehmen (Standard)"), ""),
     (tr("Deaktiviert / Natives Verhalten"), "none"),
 )
+GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
 def _populate_action_combo(cb, items):
     cb.clear()
