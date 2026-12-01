@@ -146,24 +146,31 @@ def set_smartshift(active=True, threshold=15, raw_state=None):
             finally: os.close(fd)
     return False
 
+def _active_ss_cfg():
+    if not os.path.exists(PROFILES_FILE): return {"on": True, "threshold": 15}
+    cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
+    ap = cfg.get("_active_profile", "")
+    prof = cfg.get("profiles", {}).get(ap, {}) if ap else {}
+    return prof.get("smartshift") or cfg.get("smartshift") or {"on": True, "threshold": 15}
+
+def _save_ss_state(is_ratchet, thr=None):
+    if not os.path.exists(PROFILES_FILE): return
+    cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
+    ap = cfg.get("_active_profile", "")
+    trg = cfg["profiles"][ap].setdefault("smartshift", {}) if ap in cfg.get("profiles", {}) else cfg.setdefault("smartshift", {})
+    trg["on"] = bool(is_ratchet)
+    if thr is not None: trg["threshold"] = int(thr)
+    cfg.setdefault("smartshift", {})["on"] = bool(is_ratchet)
+    json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
+
 def toggle_smartshift():
     cur = get_smartshift()
-    cfg_on, cfg_thr = True, 15
-    try:
-        if os.path.exists(PROFILES_FILE):
-            ss = json.load(open(PROFILES_FILE, encoding="utf-8")).get("smartshift", {})
-            cfg_on, cfg_thr = ss.get("on", True), ss.get("threshold", 15)
-    except Exception: pass
-    m = cur if cur else (2 if cfg_on else 1)
+    ss = _active_ss_cfg()
+    m = cur if cur else (2 if ss.get("on", True) else 1)
     nxt = 1 if m == 2 else 2
-    thr = max(1, min(254, int(cfg_thr))) if nxt == 2 else 15
+    thr = max(1, min(254, int(ss.get("threshold", 15)))) if nxt == 2 else 15
     if set_smartshift(raw_state=(nxt, thr, thr)):
-        try:
-            if os.path.exists(PROFILES_FILE):
-                cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
-                cfg.setdefault("smartshift", {})["on"] = (nxt == 2)
-                json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
-        except Exception: pass
+        _save_ss_state(nxt == 2, thr if nxt == 2 else None)
         return nxt
     return None
 
