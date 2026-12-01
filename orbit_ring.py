@@ -80,6 +80,18 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
     else: p.drawEllipse(QPointF(cx,cy),r*0.65,r*0.65); p.drawEllipse(QPointF(cx,cy),r*0.18,r*0.18)
     p.restore()
 
+WHEEL_BUBBLE_CLASSES = {
+    "audio_vol":     {"actions": ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"), "up": "fine_vol_up", "down": "fine_vol_down", "delay": 60, "ratchet": False},
+    "mic_vol":       {"actions": ("mic_mute", "mic_vol_up", "mic_vol_down"), "up": "mic_vol_up", "down": "mic_vol_down", "delay": 60, "ratchet": False},
+    "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
+    "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
+}
+
+def get_bubble_wheel_class(act):
+    for cname, spec in WHEEL_BUBBLE_CLASSES.items():
+        if act in spec["actions"]: return cname, spec
+    return None, None
+
 def _get_system_accent():
     try:
         out = litio_daemon.subprocess.check_output(["gsettings", "get", "org.cinnamon.desktop.interface", "gtk-theme"], text=True, stderr=litio_daemon.subprocess.DEVNULL).strip().strip("'\"").lower()
@@ -125,6 +137,19 @@ class OrbitRingOverlay(QWidget):
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
         self.setMask(outer.subtracted(inner).united(QRegion(152, 188, 136, 64)))
 
+    def _sync_ratchet(self, enable):
+        if getattr(self, "_ratchet_forced", False) == enable: return
+        self._ratchet_forced = enable
+        def _run():
+            try:
+                if enable: haptic_mx4.set_smartshift(True, 18)
+                else:
+                    cfg = litio_daemon.ensure_config()
+                    haptic_mx4.set_smartshift(cfg.get("smartshift_active", True), cfg.get("smartshift_threshold", 25))
+            except Exception: pass
+        threading.Thread(target=_run, daemon=True).start()
+
+    def closeEvent(self, ev): self._sync_ratchet(False); super().closeEvent(ev)
     def _update_hover(self, gx, gy):
         dx, dy = (gx - self.x()) - 220, (gy - self.y()) - 220
         dist = math.hypot(dx, dy)
@@ -134,6 +159,8 @@ class OrbitRingOverlay(QWidget):
             if self.center_act:
                 if idx == -1 and not self._c_held: litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
                 elif idx >= 0 and self._c_held: litio_daemon.execute_action(self.center_act, 3, False); self._c_held = False
+            _, sp = get_bubble_wheel_class(self.slots[idx].get("action", "") if idx >= 0 else "")
+            self._sync_ratchet(bool(sp and sp.get("ratchet")))
             self._refresh_gauge()
             if idx >= 0: threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
             self.update()
@@ -142,7 +169,7 @@ class OrbitRingOverlay(QWidget):
         if self.hovered >= 0:
             act = self.slots[self.hovered].get("action", "")
             self.hide(); QApplication.processEvents(); litio_daemon.execute_action(act, 3, True)
-        QApplication.quit()
+        self._sync_ratchet(False); QApplication.quit()
 
     def mouseMoveEvent(self, ev): self._update_hover(int(ev.globalPosition().x()), int(ev.globalPosition().y()))
     def mousePressEvent(self, ev): self.trigger_and_close() if (ev.button() == Qt.MouseButton.LeftButton and self.hovered >= 0) else QApplication.quit()
@@ -177,19 +204,16 @@ class OrbitRingOverlay(QWidget):
     def wheelEvent(self, ev):
         up = ev.angleDelta().y() > 0
         if 0 <= self.hovered < len(self.slots):
-            act = self.slots[self.hovered].get("action", "")
-            if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
-                litio_daemon.execute_action("fine_vol_up" if up else "fine_vol_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
-            if act in ("mic_mute", "mic_vol_up", "mic_vol_down"):
-                litio_daemon.execute_action("mic_vol_up" if up else "mic_vol_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
-            if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
-                litio_daemon.execute_action("bri_up" if up else "bri_down", 3, True, show_osd=self.show_osd); QTimer.singleShot(60, self._refresh_gauge); return
-            if act in ("power_profile_cycle", "sys_power"):
-                now = time.monotonic()
-                if now - getattr(self, "_last_pwr_t", 0) < 0.35: return
-                self._last_pwr_t = now
-                litio_daemon.execute_action("power_profile_up" if up else "power_profile_down", 3, True, show_osd=self.show_osd)
-                QTimer.singleShot(220, self._refresh_gauge); return
+            cname, sp = get_bubble_wheel_class(self.slots[self.hovered].get("action", ""))
+            if sp:
+                db = sp.get("debounce", 0)
+                if db:
+                    now = time.monotonic()
+                    if now - getattr(self, "_last_wheel_t", 0) < db: return
+                    self._last_wheel_t = now
+                litio_daemon.execute_action(sp["up"] if up else sp["down"], 3, True, show_osd=self.show_osd)
+                QTimer.singleShot(sp.get("delay", 80), self._refresh_gauge)
+            return
         if getattr(self, "_c_held", False) and self.center_act:
             if self.center_act == "Control_L":
                 litio_daemon.subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+plus" if up else "ctrl+minus"])
