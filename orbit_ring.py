@@ -171,6 +171,17 @@ class OrbitVisualPad(QWidget):
             for dx_o, dy_o in ((-1,0),(1,0),(0,-1),(0,1)): p.drawText(lr.translated(dx_o,dy_o),Qt.AlignmentFlag.AlignHCenter|Qt.AlignmentFlag.AlignTop|Qt.TextFlag.TextWordWrap,lbl)
             p.setPen(th["lbl_act"] if act else th["lbl"]); p.drawText(lr,Qt.AlignmentFlag.AlignHCenter|Qt.AlignmentFlag.AlignTop|Qt.TextFlag.TextWordWrap,lbl)
 
+def _find_icon_file(names):
+    for nm in names:
+        ic = QIcon.fromTheme(nm)
+        if not ic.isNull(): return ic
+        for base in ("/usr/share/icons/Papirus", "/usr/share/icons/Mint-Y", "/usr/share/icons/hicolor", "/var/lib/flatpak/exports/share/icons/hicolor"):
+            for sub in ("48x48/apps", "scalable/apps", "64x64/apps"):
+                for ext in (".svg", ".png"):
+                    fp = os.path.join(base, sub, nm + ext)
+                    if os.path.exists(fp): return QIcon(fp)
+    return QIcon()
+
 def _resolve_icon(wm, is_global):
     if is_global or not wm:
         return _find_icon_file(["linuxmint-logo", "distributor-logo", "ubuntu-logo", "fedora-logo-icon", "debian-logo", "archlinux-logo", "start-here"])
