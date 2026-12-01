@@ -92,7 +92,7 @@ def _open_any_mx():
                 res.append((p, 0xFF))
     return res
 
-def _hid_xfer(fd, pkt, wait=0.2):
+def _hid_xfer(fd, pkt, wait=0.35):
     os.write(fd, pkt.ljust(20, b'\x00')); t0 = time.time()
     while time.time() - t0 < wait:
         if select.select([fd], [], [], 0.05)[0]:
@@ -124,8 +124,8 @@ def get_smartshift():
     return None
 
 def set_smartshift(active=True, threshold=15, raw_state=None):
-    thr = 0 if (not active or threshold == 0) else max(1, min(255, int(threshold)))
-    mode, t1, t2 = raw_state if raw_state else ((1 if active else 2), thr, thr)
+    thr = 255 if (active and threshold == 0) else (max(1, min(254, int(threshold))) if active else 15)
+    mode, t1, t2 = raw_state if raw_state else ((2 if active else 1), thr, thr)
     for path, sl in _open_any_mx():
         try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         except Exception: continue
@@ -139,15 +139,15 @@ def set_smartshift(active=True, threshold=15, raw_state=None):
 def toggle_smartshift():
     cur = get_smartshift()
     if not cur: return None
-    m, t1, t2 = cur; nxt = 1 if m == 2 else 2; cfg_thr = 15
+    m, t1, t2 = cur; nxt = 2 if m == 1 else 1; cfg_thr = 15
     try:
         if os.path.exists(PROFILES_FILE): cfg_thr = json.load(open(PROFILES_FILE, encoding="utf-8")).get("smartshift", {}).get("threshold", 15)
     except Exception: pass
-    thr = max(1, int(cfg_thr)) if nxt == 1 else 0
+    thr = max(1, min(254, int(cfg_thr))) if nxt == 2 else 15
     if set_smartshift(raw_state=(nxt, thr, thr)):
         try:
             if os.path.exists(PROFILES_FILE):
-                cfg = json.load(open(PROFILES_FILE, encoding="utf-8")); cfg.setdefault("smartshift", {})["on"] = (nxt == 1); json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
+                cfg = json.load(open(PROFILES_FILE, encoding="utf-8")); cfg.setdefault("smartshift", {})["on"] = (nxt == 2); json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
         except Exception: pass
         return nxt
     return None
