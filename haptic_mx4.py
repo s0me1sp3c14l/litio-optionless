@@ -53,6 +53,7 @@ def _init_mx4(fd, slot):
         os.write(fd, bytes([0x11, slot, 0x0B, (2 << 4) | 0x0A, 1 if lv > 0 else 0, lv]) + bytes(14))
         time.sleep(0.03)
         os.write(fd, bytes([0x11, slot, 0x0C, (3 << 4) | 0x0A, (frc >> 8) & 0xFF, frc & 0xFF]) + bytes(14))
+        ss = _active_ss_cfg(); threading.Thread(target=lambda: (time.sleep(0.35), set_smartshift(ss.get("on", True), ss.get("threshold", 15))), daemon=True).start()
 
 def start_mx4_bridge(on_slot):
     def _loop():
@@ -142,6 +143,7 @@ def set_smartshift(active=True, threshold=15, raw_state=None):
             try:
                 idx, _, fn_s = _ss_feat(fd, sl)
                 if idx and _hid_xfer(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, mode, t1, t2])):
+                    time.sleep(0.06)
                     trq = _hid_xfer(fd, bytes([0x11, sl, 0x00, 0x0A, 0x22, 0x51]), wait=0.08)
                     if trq:
                         _, _, _, _, trq_idx, *_ = trq
