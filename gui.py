@@ -374,7 +374,7 @@ class LitioOptionlessWindow(QMainWindow):
         right = QFrame(); right.setObjectName("Card"); right.setFixedWidth(360); rl = QVBoxLayout(right); rl.setContentsMargins(18, 18, 18, 18); rl.setSpacing(10)
         self.slot_title = QLabel(tr("Daumen-Gestentaste")); self.slot_title.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC;"); rl.addWidget(self.slot_title)
         self.preset_combo = QComboBox()
-        for lbl, sc in PRESET_SHORTCUTS: self.preset_combo.addItem(lbl, sc)
+        _populate_action_combo(self.preset_combo, SLOT_SHORTCUTS)
         self.preset_combo.currentIndexChanged.connect(lambda i: self.shortcut_edit.setText(self.preset_combo.itemData(i)) if i > 0 else None); rl.addWidget(self.preset_combo)
         self.shortcut_edit = ShortcutRecorderEdit(); self.shortcut_edit.textChanged.connect(lambda x: (self.gest_box.setVisible(x.strip() == "gesture_mode"), self.orbit_box.setVisible(x.strip() == "orbit_ring"))); rl.addWidget(self.shortcut_edit)
         self.orbit_box = QPushButton(tr("⚙ Orbit-Ring konfigurieren…")); self.orbit_box.setObjectName("SecondaryBtn"); self.orbit_box.clicked.connect(self.open_orbit_overlay); self.orbit_box.setVisible(False); rl.addWidget(self.orbit_box)
