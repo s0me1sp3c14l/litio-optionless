@@ -208,6 +208,24 @@ class MouseVisualWidget(QWidget):
             tx, ty = rx + ax * rw, ry + ay * rh; sx = b.x() + b.width() if side == "left" else b.x(); sy = b.y() + b.height() / 2.0
             sel = (slot == self.sel_slot); p.setPen(QPen(QColor("#A855F7" if sel else "#3B354D"), 2.2 if sel else 1.4)); p.drawLine(QPointF(sx, sy), QPointF(tx, ty))
 
+def _populate_action_combo(cb, items):
+    cb.clear()
+    cats = [
+        (tr("── Allgemein & Spezial ──"), ("", "gesture_mode", "orbit_ring", "smartshift_toggle", "hscroll_left", "hscroll_right", "none")),
+        (tr("── Audio & Medien ──"), ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext", "mic_mute")),
+        (tr("── System & Einstellungen ──"), ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "power_profile_cycle", "sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "system_lock", "system_suspend")),
+        (tr("── Fenster & Desktop ──"), ("alt+tab", "ctrl+alt+left", "ctrl+alt+right", "alt+F10", "window_minimize", "Super_L")),
+        (tr("── Bearbeiten ──"), ("ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z")),
+    ]
+    used = set()
+    for hdr_lbl, codes in cats:
+        grp = sorted([it for it in items if it[1] in codes], key=lambda x: (0 if x[1] == "" else 1, x[0].lower()))
+        if not grp: continue
+        cb.addItem(hdr_lbl, "__hdr__"); cb.model().item(cb.count() - 1).setEnabled(False)
+        for lbl, sc in grp: cb.addItem(lbl, sc); used.add(sc)
+    rest = sorted([it for it in items if it[1] not in used], key=lambda x: x[0].lower())
+    for lbl, sc in rest: cb.addItem(lbl, sc)
+
 def ensure_daemon_running():
     try:
         out = subprocess.check_output(["pgrep", "-f", "[l]itio_daemon.py"], stderr=subprocess.DEVNULL)
@@ -350,7 +368,7 @@ class LitioOptionlessWindow(QMainWindow):
     def open_orbit_overlay(self):
         import orbit_ring, copy
         ov = QFrame(self); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("background-color: rgba(12, 10, 18, 220);")
-        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(760, 480); card.move((self.width() - 760) // 2, (self.height() - 480) // 2)
+        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(760, 505); card.move((self.width() - 760) // 2, (self.height() - 505) // 2)
         cl = QVBoxLayout(card); cl.setContentsMargins(24, 20, 24, 20); cl.setSpacing(14)
         top_o = QHBoxLayout(); slot_k = self.current_slot
         hdr = QLabel(f"{tr('Orbit-Ring')} — {ACTION_LABELS.get(slot_k, slot_k)}:"); hdr.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC; background: transparent;"); top_o.addWidget(hdr)
@@ -376,7 +394,7 @@ class LitioOptionlessWindow(QMainWindow):
         r_top.addWidget(ie); r_top.addWidget(le); ctrl.addLayout(r_top)
         ic_cb.setToolTip(tr("Passendes Symbol aus der Liste wählen")); ie.setToolTip(tr("Eigenes Emoji oder Zeichen eingeben")); le.setToolTip(tr("Beschriftung der Bubble im Orbit-Ring"))
         pre = QComboBox(); pre.setToolTip(tr("Vordefinierte Aktion auswählen"))
-        for lbl, sc in SUB_PRESET_SHORTCUTS: pre.addItem(lbl, sc)
+        _populate_action_combo(pre, SUB_PRESET_SHORTCUTS)
         ctrl.addWidget(pre); ae = ShortcutRecorderEdit(); ae.setToolTip(tr("Klicken und Tastenkombination drücken oder Befehl eingeben"))
         init_act = next(iter(slots)).get("action", ""); ae.setText(init_act)
         ctrl.addWidget(ae)
@@ -389,22 +407,23 @@ class LitioOptionlessWindow(QMainWindow):
         tip_lbl = QLabel(""); tip_lbl.setWordWrap(True); tip_lbl.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); ctrl.addWidget(tip_lbl)
         def _upd_tip(act_s):
             if act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live mit Neon-Tacho."))
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live."))
             elif act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live mit Neon-Tacho."))
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live."))
             elif act_s in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live mit Neon-Tacho."))
+                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live."))
             elif act_s in ("power_profile_cycle", "sys_power"):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
             else: tip_lbl.setText("")
         _upd_tip(init_act)
         chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config.get("orbit_show_labels", True))
         chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config.get("orbit_show_osd", True))
-        ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addStretch()
+        chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(self.config.get("orbit_sys_color", False))
+        ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addStretch()
         def _fill_presets(pn):
             pre.blockSignals(True); pre.clear()
             plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
-            for lbl, sc in plist: pre.addItem(tr(lbl), sc)
+            _populate_action_combo(pre, [(tr(l), s) for l, s in plist])
             idx = pre.findData(ae.text()); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
         _fill_presets(op_cb.currentText())
         def _pick(i):
@@ -413,11 +432,12 @@ class LitioOptionlessWindow(QMainWindow):
             ie.setText(slots[i].get("icon", "•")); le.setText(slots[i].get("label", "")); ae.setText(slots[i].get("action", ""))
             idx = pre.findData(slots[i].get("action", "")); pre.blockSignals(True); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
             ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False); _upd_tip(slots[i].get("action", ""))
-        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked()); body.addWidget(pad)
+        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked(), chk_col.isChecked()); body.addWidget(pad)
+        chk_col.toggled.connect(lambda v: (setattr(pad, "use_sys_color", v), pad.update()))
         chk_lbl.toggled.connect(lambda v: (setattr(pad, "show_labels", v), pad.update()))
         ie.textChanged.connect(lambda v: (slots[pad.sel].update({"icon": v}), pad.update()))
         le.textChanged.connect(lambda v: (slots[pad.sel].update({"label": v}), pad.update()))
-        ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v)))
+        ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v), pad.refresh_gauge()))
         pre.currentIndexChanged.connect(lambda i: ae.setText(pre.itemData(i)) if i > 0 else None)
         body.addLayout(ctrl, 1); cl.addLayout(body)
         br = QHBoxLayout(); br.addStretch()
@@ -439,7 +459,7 @@ class LitioOptionlessWindow(QMainWindow):
             trg = self.config if pn == "Global (Standard)" else self.config["profiles"][pn]
             trg.setdefault("orbit_rings", {})[slot_k] = slots; trg["orbit_ring"] = slots
             trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip(); trg["orbit_center"] = ce.text().strip()
-            self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked()
+            self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked(); self.config["orbit_sys_color"] = chk_col.isChecked()
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton(tr("Orbit speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton(tr("Abbrechen")); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)
@@ -453,7 +473,7 @@ class LitioOptionlessWindow(QMainWindow):
         body = QHBoxLayout(); body.setSpacing(24); pad = GestureVisualPad(lambda d: _sel(d)); pad.model = self.mouse_vis.model; pad.set_values(self.gest_values); body.addWidget(pad)
         ctrl = QVBoxLayout(); ctrl.setSpacing(10); dlbl = QLabel(f"{tr('Richtung')} {tr('↑ Hoch')}:"); dlbl.setStyleSheet("color: #E8E3F2; font-weight: 600; background: transparent;"); ctrl.addWidget(dlbl)
         pre = QComboBox()
-        for lbl, sc in SUB_PRESET_SHORTCUTS: pre.addItem(lbl, sc)
+        _populate_action_combo(pre, SUB_PRESET_SHORTCUTS)
         ctrl.addWidget(pre); ded = ShortcutRecorderEdit(); ctrl.addWidget(ded); ctrl.addStretch(); body.addLayout(ctrl, 1); cl.addLayout(body)
         names = {"up": tr("↑ Hoch"), "down": tr("↓ Runter"), "left": tr("← Links"), "right": tr("→ Rechts"), "click": "● Klick (ohne Bewegung)"}
         def _sel(d): dlbl.setText(f"{tr('Richtung')} {names.get(d, d)}:"); gv = self.gest_values.get(d, ""); gi = pre.findData(gv); pre.blockSignals(True); pre.setCurrentIndex(gi if gi > 0 else 0); pre.blockSignals(False); ded.blockSignals(True); ded.setText(gv); ded.blockSignals(False)
