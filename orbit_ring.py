@@ -145,7 +145,7 @@ class OrbitRingOverlay(QWidget):
                 if enable: haptic_mx4.set_smartshift(True, 18)
                 else:
                     cfg = litio_daemon.ensure_config()
-                    haptic_mx4.set_smartshift(cfg.get("smartshift_active", True), cfg.get("smartshift_threshold", 25))
+                    ss = cfg.get("smartshift", {}); haptic_mx4.set_smartshift(ss.get("on", True), ss.get("threshold", 15))
             except Exception: pass
         threading.Thread(target=_run, daemon=True).start()
 
@@ -186,6 +186,20 @@ class OrbitRingOverlay(QWidget):
                     import re
                     out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True, env={**os.environ, "LC_ALL": "C"})
                     m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
+                elif k == "pwr":
+                    import shutil
+                    if shutil.which("powerprofilesctl"):
+                        lst = litio_daemon.subprocess.check_output(["powerprofilesctl", "list"], text=True, stderr=litio_daemon.subprocess.DEVNULL)
+                        avail = [x for x in ("power-saver", "balanced", "performance") if f"{x}:" in lst] or ["power-saver", "balanced"]
+                        pm = litio_daemon.subprocess.check_output(["powerprofilesctl", "get"], text=True).strip()
+                    elif shutil.which("system76-power"):
+                        avail = ["battery", "balanced", "performance"]
+                        out = litio_daemon.subprocess.check_output(["system76-power", "profile"], text=True).lower()
+                        pm = next((x for x in avail if x in out), "balanced")
+                    else: avail, pm = ["power-saver", "balanced"], "balanced"
+                    val = int(round(((avail.index(pm) if pm in avail else 0) + 1) * 100 / len(avail)))
+                    self._gauge = ("pwr", val, i18n.tr({"power-saver": "Energiesparen", "battery": "Energiesparen", "balanced": "Ausbalanciert", "performance": "Leistung"}.get(pm, pm)))
+                    QTimer.singleShot(0, self.update); return
                 else:
                     import glob
                     bdirs = glob.glob("/sys/class/backlight/*")

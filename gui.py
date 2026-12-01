@@ -460,8 +460,8 @@ class LitioOptionlessWindow(QMainWindow):
         def _save():
             pn = op_cb.currentText()
             trg = self.config if pn == "Global (Standard)" else self.config["profiles"][pn]
-            trg.setdefault("orbit_rings", {})[slot_k] = slots; trg["orbit_ring"] = slots
-            trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip(); trg["orbit_center"] = ce.text().strip()
+            trg.setdefault("orbit_rings", {})[slot_k] = slots
+            trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip()
             self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked(); self.config["orbit_sys_color"] = chk_col.isChecked()
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton(tr("Orbit speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
