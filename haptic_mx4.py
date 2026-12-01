@@ -109,45 +109,52 @@ def _ss_feat(fd, sl):
     return None, None, None
 
 def get_smartshift():
-    for path, sl in _open_any_mx():
-        try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
-        except Exception: continue
-        try:
-            idx, fn_g, _ = _ss_feat(fd, sl)
-            if idx:
-                c = _hid_xfer(fd, bytes([0x11, sl, idx, (fn_g << 4) | 0x0A]))
-                if c:
-                    _, _, _, _, m, t1, t2, *_ = c
-                    if m in (1, 2): return (m, t1, t2)
-        except Exception: pass
-        finally: os.close(fd)
+    for _ in range(3):
+        for path, sl in _open_any_mx():
+            try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+            except Exception: continue
+            try:
+                idx, fn_g, _ = _ss_feat(fd, sl)
+                if idx:
+                    c = _hid_xfer(fd, bytes([0x11, sl, idx, (fn_g << 4) | 0x0A]))
+                    if c:
+                        _, _, _, _, m, t1, t2, *_ = c
+                        if m in (1, 2): return (m, t1, t2)
+            except Exception: pass
+            finally: os.close(fd)
     return None
 
 def set_smartshift(active=True, threshold=15, raw_state=None):
     thr = 255 if (active and threshold == 0) else (max(1, min(254, int(threshold))) if active else 15)
     mode, t1, t2 = raw_state if raw_state else ((2 if active else 1), thr, thr)
-    for path, sl in _open_any_mx():
-        try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
-        except Exception: continue
-        try:
-            idx, _, fn_s = _ss_feat(fd, sl)
-            if idx and _hid_xfer(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, mode, t1, t2])): return True
-        except Exception: pass
-        finally: os.close(fd)
+    for _ in range(3):
+        for path, sl in _open_any_mx():
+            try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+            except Exception: continue
+            try:
+                idx, _, fn_s = _ss_feat(fd, sl)
+                if idx and _hid_xfer(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, mode, t1, t2])): return True
+            except Exception: pass
+            finally: os.close(fd)
     return False
 
 def toggle_smartshift():
     cur = get_smartshift()
-    if not cur: return None
-    m, t1, t2 = cur; nxt = 2 if m == 1 else 1; cfg_thr = 15
+    cfg_on, cfg_thr = True, 15
     try:
-        if os.path.exists(PROFILES_FILE): cfg_thr = json.load(open(PROFILES_FILE, encoding="utf-8")).get("smartshift", {}).get("threshold", 15)
+        if os.path.exists(PROFILES_FILE):
+            ss = json.load(open(PROFILES_FILE, encoding="utf-8")).get("smartshift", {})
+            cfg_on, cfg_thr = ss.get("on", True), ss.get("threshold", 15)
     except Exception: pass
+    m = cur if cur else (2 if cfg_on else 1)
+    nxt = 1 if m == 2 else 2
     thr = max(1, min(254, int(cfg_thr))) if nxt == 2 else 15
     if set_smartshift(raw_state=(nxt, thr, thr)):
         try:
             if os.path.exists(PROFILES_FILE):
-                cfg = json.load(open(PROFILES_FILE, encoding="utf-8")); cfg.setdefault("smartshift", {})["on"] = (nxt == 2); json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
+                cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
+                cfg.setdefault("smartshift", {})["on"] = (nxt == 2)
+                json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
         except Exception: pass
         return nxt
     return None
