@@ -65,13 +65,8 @@ def queue_smartshift_cmd(cmd, active=True, threshold=15):
 def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
     _hid_xfer(fd, bytes([0x11, slot, idx_ss, (2 << 4) | 0x0A, mode, thr, 15]), wait=0.1)
     if idx_tq:
-        cal = _hid_xfer(fd, bytes([0x11, slot, idx_tq, (1 << 4) | 0x0A]), wait=0.08)
-        if cal and len(cal) >= 8:
-            _, _, _, _, _, b5, b6, b7, *_ = cal
-            if not (b5 or b6): b5, b6, b7 = 129, 146, 2
-        else: b5, b6, b7 = 129, 146, 2
-        lv7 = max(1, min(7, round(pct * 7 / 100))) if mode == 2 else 0
-        _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, lv7]), wait=0.1)
+        lv15 = max(1, min(15, round(pct * 15 / 100))) if mode == 2 else 0
+        _hid_xfer(fd, bytes([0x11, slot, idx_tq, (2 << 4) | 0x0A, lv15]), wait=0.1)
 
 def process_smartshift_ipc(fd, slot):
     global _saved_ss_before_lock
