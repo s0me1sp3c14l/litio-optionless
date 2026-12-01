@@ -92,64 +92,65 @@ def _open_any_mx():
                 res.append((p, 0xFF))
     return res
 
+def _ss_feat(fd, sl):
+    for feat, fn_g, fn_s in ((0x2111, 1, 2), (0x2110, 0, 1)):
+        os.write(fd, bytes([0x11, sl, 0x00, 0x0A, (feat >> 8) & 0xFF, feat & 0xFF]) + bytes(14))
+        r = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
+        if r and len(r) >= 5:
+            _, _, r_fn, _, f_idx, *_ = r
+            if r_fn == 0x00 and f_idx != 0: return f_idx, fn_g, fn_s
+    return None, None, None
+
 def get_smartshift():
     for path, sl in _open_any_mx():
         try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         except Exception: continue
         try:
-            for feat, fn_g in ((0x2111, 1), (0x2110, 0)):
-                os.write(fd, bytes([0x11, sl, 0x00, 0x0A, (feat >> 8) & 0xFF, feat & 0xFF]) + bytes(14))
-                r = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
-                if r and len(r) >= 5 and r[2] == 0x00 and r[4] != 0:
-                    os.write(fd, bytes([0x11, sl, r[4], (fn_g << 4) | 0x0A]) + bytes(16))
-                    c = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
-                    if c and len(c) >= 7: return (c[4], c[5], c[6])
+            idx, fn_g, _ = _ss_feat(fd, sl)
+            if idx:
+                os.write(fd, bytes([0x11, sl, idx, (fn_g << 4) | 0x0A]) + bytes(16))
+                c = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
+                if c and len(c) >= 7:
+                    _, _, _, _, m, t1, t2, *_ = c
+                    return (m, t1, t2)
         except Exception: pass
         finally: os.close(fd)
     return None
 
 def set_smartshift(active=True, threshold=15, raw_state=None):
-    mode, t1, t2 = raw_state if raw_state else ((1 if active else 2), (0 if threshold == 0 else max(1, min(255, int(threshold))) if active else 0), (0 if threshold == 0 else max(1, min(255, int(threshold))) if active else 0))
+    thr = 0 if (not active or threshold == 0) else max(1, min(255, int(threshold)))
+    mode, t1, t2 = raw_state if raw_state else ((1 if active else 2), thr, thr)
     for path, sl in _open_any_mx():
         try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         except Exception: continue
         try:
-            for feat, fn_s in ((0x2111, 2), (0x2110, 1)):
-                os.write(fd, bytes([0x11, sl, 0x00, 0x0A, (feat >> 8) & 0xFF, feat & 0xFF]) + bytes(14))
-                r = os.read(fd, 64) if select.select([fd], [], [], 0.12)[0] else None
-                if r and len(r) >= 5 and r[2] == 0x00 and r[4] != 0:
-                    os.write(fd, bytes([0x11, sl, r[4], (fn_s << 4) | 0x0A, mode, t1, t2]) + bytes(13))
-                    select.select([fd], [], [], 0.12); return True
+            idx, _, fn_s = _ss_feat(fd, sl)
+            if idx:
+                os.write(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, mode, t1, t2]) + bytes(13))
+                select.select([fd], [], [], 0.12); return True
         except Exception: pass
         finally: os.close(fd)
     return False
 
 def toggle_smartshift():
-    for path, sl in _open_any_mx():
-        try: fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
-        except Exception: continue
+    cur = get_smartshift()
+    if not cur: return None
+    m, t1, t2 = cur
+    nxt = 1 if m == 2 else 2
+    cfg_thr = 15
+    try:
+        if os.path.exists(PROFILES_FILE):
+            cfg_thr = json.load(open(PROFILES_FILE, encoding="utf-8")).get("smartshift", {}).get("threshold", 15)
+    except Exception: pass
+    thr = max(1, int(cfg_thr)) if nxt == 1 else 0
+    if set_smartshift(raw_state=(nxt, thr, thr)):
         try:
-            for feat, fn_g, fn_s in ((0x2111, 1, 2), (0x2110, 0, 1)):
-                os.write(fd, bytes([0x11, sl, 0x00, 0x0A, (feat >> 8) & 0xFF, feat & 0xFF]) + bytes(14))
-                r = os.read(fd, 64) if select.select([fd], [], [], 0.15)[0] else None
-                if r and len(r) >= 5 and r[2] == 0x00 and r[4] != 0:
-                    idx = r[4]
-                    os.write(fd, bytes([0x11, sl, idx, (fn_g << 4) | 0x0A]) + bytes(16))
-                    cur = os.read(fd, 64) if select.select([fd], [], [], 0.15)[0] else None
-                    if cur and len(cur) >= 5:
-                        nxt = 1 if cur[4] == 2 else 2
-                        os.write(fd, bytes([0x11, sl, idx, (fn_s << 4) | 0x0A, nxt, 0x00, 0x00]) + bytes(13))
-                        select.select([fd], [], [], 0.15)
-                        try:
-                            import json; pf = os.path.expanduser("~/.config/litio-optionless/profiles.json")
-                            if os.path.exists(pf):
-                                cfg = json.load(open(pf, encoding="utf-8"))
-                                cfg.setdefault("smartshift", {})["on"] = (nxt == 1)
-                                json.dump(cfg, open(pf, "w", encoding="utf-8"), indent=2)
-                        except Exception: pass
-                        return nxt
+            if os.path.exists(PROFILES_FILE):
+                cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
+                cfg.setdefault("smartshift", {})["on"] = (nxt == 1)
+                json.dump(cfg, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
         except Exception: pass
-        finally: os.close(fd)
+        return nxt
     return None
 
 _rst_timer = None
