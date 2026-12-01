@@ -134,14 +134,14 @@ class OrbitRingOverlay(QWidget):
         g = getattr(self, "_gauge", None)
         if g:
             kind, val = g
-            pal = {
-                "vol": (QColor(192, 132, 252, 85), QColor("#581C87"), QColor("#C084FC"), QColor("#F3E8FF")),
-                "mic": (QColor(56, 189, 248, 85),  QColor("#075985"), QColor("#38BDF8"), QColor("#E0F2FE")),
-                "bri": (QColor(250, 204, 21, 85),  QColor("#854D0E"), QColor("#FACC15"), QColor("#FEF9C3")),
+            glow, edge, core, hi = {
+                "vol": (QColor(168, 85, 247, 70), QColor("#3B0764"), QColor("#A855F7"), QColor(243, 232, 255, 115)),
+                "mic": (QColor(14, 165, 233, 70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224, 242, 254, 115)),
+                "bri": (QColor(234, 179, 8, 70),  QColor("#713F12"), QColor("#EAB308"), QColor(254, 249, 195, 115)),
             }[kind]
             arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((pal, 28), (pal, 22), (pal, 16), (pal, 5)):
+            for col_i, w_i in ((glow, 26), (edge, 20), (core, 14), (hi, 3)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 p.drawArc(arc_r, 270 * 16, span)
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 10, QFont.Weight.Bold))
