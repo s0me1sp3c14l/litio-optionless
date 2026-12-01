@@ -142,5 +142,21 @@
   "Füllen": "Plenigi",
   "Rückgängig": "Malfari",
   "Wiederholen": "Refari",
-  "1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in Litio.": "1. Premu kaj tenu la butonon Easy-Switch (1 / 2 / 3) sub via MX Master 4 dum 3 sekundoj ĝis la LED rapide ekbrilas.\n\n2. Alklaku sube «Parigi per Logi Bolt» (konektas la muson per via ekzistanta USB-A ricevilo) aŭ «Bluetooth». Ĝi poste aŭtomate aperos en Litio."
+  "1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in Litio.": "1. Premu kaj tenu la butonon Easy-Switch (1 / 2 / 3) sub via MX Master 4 dum 3 sekundoj ĝis la LED rapide ekbrilas.\n\n2. Alklaku sube «Parigi per Logi Bolt» (konektas la muson per via ekzistanta USB-A ricevilo) aŭ «Bluetooth». Ĝi poste aŭtomate aperos en Litio.",
+  "Audio (Rad: Vol)": "Aŭdio (Rado: Vol)",
+  "Mikrofon (Rad)": "Mikrofono (Rado)",
+  "Bildschirme": "Ekranoj",
+  "Netzwerk": "Reto",
+  "Energieprofil": "Energi-reĝimo",
+  "System-Updates": "Ĝisdatigoj",
+  "Einstellungen": "Agordoj",
+  "Mikrofon Stumm (Rad: Pegel)": "Silentigi mikrofonon (Rado: Nivelo)",
+  "Energieprofil umschalten (Rad)": "Ŝalti energi-profilon (Rado)",
+  "System-Updates öffnen": "Malfermi sistemajn ĝisdatigojn",
+  "Bildschirmeinstellungen": "Ekranaj agordoj",
+  "Netzwerkeinstellungen": "Retaj agordoj",
+  "Bluetooth-Einstellungen": "Bluetooth-agordoj",
+  "Sound-Panel öffnen": "Malfermi son-panelon",
+  "Energieoptionen öffnen": "Malfermi energi-opciojn",
+  "Systemeinstellungen": "Sistemaj agordoj"
 }

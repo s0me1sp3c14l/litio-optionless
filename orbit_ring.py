@@ -77,8 +77,18 @@ class OrbitRingOverlay(QWidget):
     def mouseMoveEvent(self, ev): self._update_hover(int(ev.globalPosition().x()), int(ev.globalPosition().y()))
     def mousePressEvent(self, ev): self.trigger_and_close() if (ev.button() == Qt.MouseButton.LeftButton and self.hovered >= 0) else QApplication.quit()
     def wheelEvent(self, ev):
+        up = ev.angleDelta().y() > 0
+        if 0 <= self.hovered < len(self.slots):
+            act = self.slots[self.hovered].get("action", "")
+            if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
+                litio_daemon.execute_action("XF86AudioRaiseVolume" if up else "XF86AudioLowerVolume", 3, True); return
+            if act in ("mic_mute", "mic_vol_up", "mic_vol_down"):
+                litio_daemon.execute_action("mic_vol_up" if up else "mic_vol_down", 3, True); return
+            if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown"):
+                litio_daemon.execute_action("XF86MonBrightnessUp" if up else "XF86MonBrightnessDown", 3, True); return
+            if act in ("power_profile_cycle", "sys_power"):
+                litio_daemon.execute_action("power_profile_cycle", 3, True); return
         if getattr(self, "_c_held", False) and self.center_act:
-            up = ev.angleDelta().y() > 0
             if self.center_act == "Control_L":
                 litio_daemon.subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+plus" if up else "ctrl+minus"])
             else:
@@ -151,6 +161,16 @@ if __name__ == "__main__":
 
 ORBIT_TEMPLATES = {
     "Standard (System & Medien)": DEFAULT_SLOTS,
+    "Systemsteuerung": [
+        {"icon": "🔊", "label": "Audio (Rad: Vol)", "action": "XF86AudioMute"},
+        {"icon": "🎙️", "label": "Mikrofon (Rad)", "action": "mic_mute"},
+        {"icon": "🖥️", "label": "Bildschirme", "action": "sys_display"},
+        {"icon": "🌐", "label": "Netzwerk", "action": "sys_network"},
+        {"icon": "🔋", "label": "Energieprofil", "action": "power_profile_cycle"},
+        {"icon": "🔄", "label": "System-Updates", "action": "sys_updates"},
+        {"icon": "📶", "label": "Bluetooth", "action": "sys_bluetooth"},
+        {"icon": "⚙️", "label": "Einstellungen", "action": "sys_settings"},
+    ],
     "Inkscape-Werkzeuge": [
         {"icon": "↖️", "label": "Auswahl", "action": "s"},
         {"icon": "✒️", "label": "Bezier", "action": "b"},

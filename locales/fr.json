@@ -142,5 +142,21 @@
   "Füllen": "Remplir",
   "Rückgängig": "Annuler",
   "Wiederholen": "Rétablir",
-  "1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in Litio.": "1. Maintenez le bouton Easy-Switch (1 / 2 / 3) sous votre MX Master 4 enfoncé pendant 3 secondes jusqu'à ce que la LED clignote rapidement.\n\n2. Cliquez ci-dessous sur «Associer avec Logi Bolt» (connecte la souris via votre récepteur USB-A existant) ou sur «Bluetooth». Elle apparaîtra ensuite automatiquement dans Litio."
+  "1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in Litio.": "1. Maintenez le bouton Easy-Switch (1 / 2 / 3) sous votre MX Master 4 enfoncé pendant 3 secondes jusqu'à ce que la LED clignote rapidement.\n\n2. Cliquez ci-dessous sur «Associer avec Logi Bolt» (connecte la souris via votre récepteur USB-A existant) ou sur «Bluetooth». Elle apparaîtra ensuite automatiquement dans Litio.",
+  "Audio (Rad: Vol)": "Audio (Molette : Vol)",
+  "Mikrofon (Rad)": "Micro (Molette)",
+  "Bildschirme": "Écrans",
+  "Netzwerk": "Réseau",
+  "Energieprofil": "Mode Énergie",
+  "System-Updates": "Mises à jour",
+  "Einstellungen": "Paramètres",
+  "Mikrofon Stumm (Rad: Pegel)": "Couper le micro (Molette : Niveau)",
+  "Energieprofil umschalten (Rad)": "Changer profil d'énergie (Molette)",
+  "System-Updates öffnen": "Ouvrir les mises à jour système",
+  "Bildschirmeinstellungen": "Paramètres d'affichage",
+  "Netzwerkeinstellungen": "Paramètres réseau",
+  "Bluetooth-Einstellungen": "Paramètres Bluetooth",
+  "Sound-Panel öffnen": "Ouvrir le panneau son",
+  "Energieoptionen öffnen": "Ouvrir les options d'alimentation",
+  "Systemeinstellungen": "Paramètres système"
 }
