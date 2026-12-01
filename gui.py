@@ -265,6 +265,13 @@ def _populate_action_combo(cb, items):
     for l, v in items:
         if v and v not in used: cb.addItem(l, v)
 
+def ensure_daemon_running():
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], text=True).strip()
+        if out: return
+    except Exception: pass
+    subprocess.Popen(["setsid", "python3", "-u", "/opt/ai-workspace/litio-optionless/litio_daemon.py"], stdout=open("/tmp/litio.log", "a"), stderr=subprocess.STDOUT)
+
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
     def __init__(self):
