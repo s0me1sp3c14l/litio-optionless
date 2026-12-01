@@ -63,9 +63,9 @@ def queue_smartshift_cmd(cmd, active=True, threshold=15):
     except Exception: pass
 
 def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
-    ad = 255 if (mode == 2 and (thr == 0 or thr >= 255)) else (max(1, min(254, int(thr))) if mode == 2 else 16)
-    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, 16]), wait=0.12)
-    print("[SS-IPC] 0x2111:", (mode, ad, 16), "->", list(r1) if r1 else None, flush=True)
+    ad = 50 if (mode == 1 and (thr == 0 or thr > 50)) else (max(1, min(50, int(thr))) if mode == 1 else 1)
+    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, 15]), wait=0.12)
+    print("[SS-IPC] 0x2111:", (mode, ad, 15), "->", list(r1) if r1 else None, flush=True)
 
 def process_smartshift_ipc(fd, slot):
     global _saved_ss_before_lock
@@ -85,19 +85,19 @@ def process_smartshift_ipc(fd, slot):
     pct = int(_active_ss_cfg().get("torque", 75))
     if cmd == "lock":
         if _saved_ss_before_lock is None: _saved_ss_before_lock = cur_m
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 2, 0, 100)
+        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 1, 50, 100)
     elif cmd == "restore":
         m, t1, _ = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 15)
         _saved_ss_before_lock = None
         _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, m, t1, pct)
     elif cmd == "toggle":
         nxt = 1 if next(iter(cur_m)) == 2 else 2
-        thr = max(1, min(254, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 15
+        thr = max(1, min(50, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 1 else 1
         _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, nxt, thr, pct)
-        _save_ss_state(nxt == 2, thr if nxt == 2 else None)
+        _save_ss_state(nxt == 1, thr if nxt == 1 else None)
     elif cmd == "apply":
         act, thr = req.get("active", True), req.get("threshold", 15)
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 2 if act else 1, thr if act else 15, pct)
+        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 1 if act else 2, thr if act else 1, pct)
 
 def start_mx4_bridge(on_slot):
     def _loop():
@@ -228,7 +228,7 @@ def toggle_smartshift():
     nxt = 1 if m == 2 else 2
     thr = max(1, min(254, int(ss.get("threshold", 15)))) if nxt == 2 else 15
     if set_smartshift(raw_state=(nxt, thr, thr)):
-        _save_ss_state(nxt == 2, thr if nxt == 2 else None)
+        _save_ss_state(nxt == 1, thr if nxt == 1 else None)
         return nxt
     return None
 
