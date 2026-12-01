@@ -134,9 +134,16 @@ class OrbitRingOverlay(QWidget):
         g = getattr(self, "_gauge", None)
         if g:
             kind, val = g
-            col = QColor(168, 85, 247, 150) if kind == "vol" else (QColor(56, 189, 248, 150) if kind == "mic" else QColor(250, 204, 21, 150))
-            p.setPen(QPen(col, 78, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)); p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawArc(QRectF(75, 75, 290, 290), 270 * 16, -int(round(val * 3.6 * 16)))
+            pal = {
+                "vol": (QColor(192, 132, 252, 85), QColor("#581C87"), QColor("#C084FC"), QColor("#F3E8FF")),
+                "mic": (QColor(56, 189, 248, 85),  QColor("#075985"), QColor("#38BDF8"), QColor("#E0F2FE")),
+                "bri": (QColor(250, 204, 21, 85),  QColor("#854D0E"), QColor("#FACC15"), QColor("#FEF9C3")),
+            }[kind]
+            arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for col_i, w_i in ((pal, 28), (pal, 22), (pal, 16), (pal, 5)):
+                p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawArc(arc_r, 270 * 16, span)
             p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 10, QFont.Weight.Bold))
             p.drawText(QRectF(185, 304, 70, 22), Qt.AlignmentFlag.AlignCenter, f"{val}%")
         for i, item in enumerate(self.slots):
