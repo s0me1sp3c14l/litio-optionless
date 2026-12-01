@@ -113,7 +113,7 @@ def start_mx4_bridge(on_slot):
                 hdr = bytes([0x11, slot, 0x0D, 0x00])
                 while True:
                     process_smartshift_ipc(fd, slot)
-            r, _, _ = select.select([fd], [], [], 0.08)
+                    r, _, _ = select.select([fd], [], [], 0.08)
                     if not r:
                         os.write(fd, bytes([0x11, slot, 13, (3 << 4) | 0x0A, 0x01, 0xA0, 0x03]) + bytes(13)); continue
                     d = os.read(fd, 64)
