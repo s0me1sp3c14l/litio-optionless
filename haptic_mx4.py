@@ -175,7 +175,7 @@ def _save_ss_state(is_ratchet, thr=None):
 def toggle_smartshift():
     cur = get_smartshift()
     ss = _active_ss_cfg()
-    m = cur if cur else (2 if ss.get("on", True) else 1)
+    m = next(iter(cur)) if cur else (2 if ss.get("on", True) else 1)
     nxt = 1 if m == 2 else 2
     thr = max(1, min(254, int(ss.get("threshold", 15)))) if nxt == 2 else 15
     if set_smartshift(raw_state=(nxt, thr, thr)):
