@@ -88,7 +88,7 @@ class OrbitRingOverlay(QWidget):
                     trg = "@DEFAULT_SINK@" if k == "vol" else "@DEFAULT_SOURCE@"
                     cmd = "get-sink-volume" if k == "vol" else "get-source-volume"
                     out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True)
-                    val = min(100, int(out.split("%").split()[-1]))
+                    val = min(100, int(next(iter(out.split("%"))).split()[-1]))
                 else:
                     cur = int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True).strip())
                     mx = max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True).strip()))
