@@ -54,7 +54,7 @@ class OrbitRingOverlay(QWidget):
         self.setMouseTracking(True)
         outer = QRegion(10, 10, 420, 420, QRegion.RegionType.Ellipse)
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
-        self.setMask(outer.subtracted(inner))
+        self.setMask(outer.subtracted(inner).united(QRegion(165, 194, 110, 52)))
 
     def _update_hover(self, gx, gy):
         dx, dy = (gx - self.x()) - 220, (gy - self.y()) - 220
@@ -141,11 +141,12 @@ class OrbitRingOverlay(QWidget):
             }[kind]
             arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.6 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for col_i, w_i in ((glow, 36), (edge, 28), (core, 20), (hi, 5)):
+            for col_i, w_i in ((glow, 48), (edge, 38), (core, 28), (hi, 7)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 p.drawArc(arc_r, 270 * 16, span)
-            p.setPen(QColor("#FFFFFF")); p.setFont(QFont("Sans", 10, QFont.Weight.Bold))
-            p.drawText(QRectF(185, 304, 70, 22), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+            fnt = QFont("Sans", 25, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
+            p.setPen(edge); p.drawText(QRectF(167, 196, 110, 50), Qt.AlignmentFlag.AlignCenter, f"{val}%")
+            p.setPen(core); p.drawText(QRectF(165, 194, 110, 50), Qt.AlignmentFlag.AlignCenter, f"{val}%")
         for i, item in enumerate(self.slots):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 145, 220 + math.sin(rad) * 145; act = (i == self.hovered)
