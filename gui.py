@@ -474,7 +474,7 @@ class LitioOptionlessWindow(QMainWindow):
             dp[uid] = json.loads(json.dumps(self.config.get("profiles", {})))
         self.config["profiles"] = dp[uid]; self.config["active_device_uid"] = uid
         gp = dp[uid].get("Global (Standard)", {})
-        for k in ("orbit_rings", "orbit_centers", "orbit_show_labels", "orbit_show_osd", "orbit_sys_color", "orbit_custom_color"):
+        for k in ("orbit_rings", "orbit_centers", "orbit_styles", "orbit_show_labels", "orbit_show_osd", "orbit_sys_color", "orbit_custom_color"):
             if k in gp: self.config[k] = copy.deepcopy(gp[k]) if isinstance(gp[k], (dict, list)) else gp[k]
     def open_device(self, dev):
         self.active_dev = dev; self._ensure_dev_profiles(dev.get("uid") or dev["name"])
@@ -639,10 +639,20 @@ class LitioOptionlessWindow(QMainWindow):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
             else: tip_lbl.setText("")
         _upd_tip(init_act, next(iter(slots)))
-        chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_show_labels", self.config.get("orbit_show_labels", True)))
-        chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_show_osd", self.config.get("orbit_show_osd", True)))
-        chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_sys_color", self.config.get("orbit_sys_color", False)))
-        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Farbe (HEX / Alpha):")); hl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); hex_ed = QLineEdit(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_custom_color", self.config.get("orbit_custom_color", ""))); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(140); hr.addWidget(hl); hr.addWidget(hex_ed); hr.addStretch(); ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addLayout(hr); ctrl.addStretch()
+        def _get_style(pn):
+            pd = self.config["profiles"].get(pn, {}); gp = self.config["profiles"].get("Global (Standard)", {})
+            st = pd.get("orbit_styles", {}).get(slot_k) or gp.get("orbit_styles", {}).get(slot_k) or {}
+            return {
+                "show_labels": st.get("show_labels", pd.get("orbit_show_labels", gp.get("orbit_show_labels", self.config.get("orbit_show_labels", True)))),
+                "show_osd": st.get("show_osd", pd.get("orbit_show_osd", gp.get("orbit_show_osd", self.config.get("orbit_show_osd", True)))),
+                "sys_color": st.get("sys_color", pd.get("orbit_sys_color", gp.get("orbit_sys_color", self.config.get("orbit_sys_color", False)))),
+                "custom_color": st.get("custom_color", pd.get("orbit_custom_color", gp.get("orbit_custom_color", self.config.get("orbit_custom_color", "")))),
+            }
+        init_st = _get_style(op_cb.currentText())
+        chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(init_st["show_labels"])
+        chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(init_st["show_osd"])
+        chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(init_st["sys_color"])
+        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Farbe (HEX / Alpha):")); hl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); hex_ed = QLineEdit(init_st["custom_color"]); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(140); hr.addWidget(hl); hr.addWidget(hex_ed); hr.addStretch(); ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addLayout(hr); ctrl.addStretch()
         def _fill_presets(pn):
             pre.blockSignals(True); pre.clear()
             plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
@@ -668,7 +678,7 @@ class LitioOptionlessWindow(QMainWindow):
         def _reload_prof(pn):
             slots[:] = _get_slots(pn); pad.slots = slots; pad.update(); _fill_presets(pn); _pick(pad.sel)
             cv = self.config["profiles"].get(pn, {}).get("orbit_center", "") if pn != "Global (Standard)" else self.config.get("orbit_center", "")
-            ce.setText(cv); ce_cb.setCurrentIndex(0)
+            ce.setText(cv); ce_cb.setCurrentIndex(0); st_n = _get_style(pn); chk_lbl.setChecked(st_n["show_labels"]); chk_osd.setChecked(st_n["show_osd"]); chk_col.setChecked(st_n["sys_color"]); hex_ed.setText(st_n["custom_color"])
         def _apply_tpl(idx):
             if idx <= 0: return
             slots[:] = copy.deepcopy(orbit_ring.ORBIT_TEMPLATES[tpl_cb.itemText(idx)]); pad.slots = slots; pad.update(); _pick(pad.sel); tpl_cb.setCurrentIndex(0)
@@ -684,9 +694,11 @@ class LitioOptionlessWindow(QMainWindow):
             trg.setdefault("orbit_rings", {})[slot_k] = slots
             trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip()
             gp = self.config["profiles"].setdefault("Global (Standard)", {})
-            for d_trg in (trg, gp, self.config):
-                d_trg["orbit_show_labels"] = chk_lbl.isChecked(); d_trg["orbit_show_osd"] = chk_osd.isChecked(); d_trg["orbit_sys_color"] = chk_col.isChecked(); d_trg["orbit_custom_color"] = hex_ed.text().strip()
-            if pn == "Global (Standard)": self.config["orbit_rings"] = copy.deepcopy(gp.get("orbit_rings", {})); self.config["orbit_centers"] = copy.deepcopy(gp.get("orbit_centers", {}))
+            st_obj = {"show_labels": chk_lbl.isChecked(), "show_osd": chk_osd.isChecked(), "sys_color": chk_col.isChecked(), "custom_color": hex_ed.text().strip()}
+            trg.setdefault("orbit_styles", {})[slot_k] = copy.deepcopy(st_obj)
+            if pn == "Global (Standard)":
+                self.config.setdefault("orbit_styles", {})[slot_k] = copy.deepcopy(st_obj)
+                self.config["orbit_rings"] = copy.deepcopy(gp.get("orbit_rings", {})); self.config["orbit_centers"] = copy.deepcopy(gp.get("orbit_centers", {}))
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton(tr("Orbit speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton(tr("Abbrechen")); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)

@@ -737,6 +737,18 @@ APP_ORBIT_PRESETS = {
     ]
 }
 
+def get_orbit_style(cfg, slot_name=""):
+    gp = cfg.get("profiles", {}).get("Global (Standard)", {})
+    wm = litio_daemon.get_active_wm_class() if hasattr(litio_daemon, "get_active_wm_class") else ""
+    pd = next((v for k, v in cfg.get("profiles", {}).items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
+    st = (pd.get("orbit_styles", {}).get(slot_name) or gp.get("orbit_styles", {}).get(slot_name) or cfg.get("orbit_styles", {}).get(slot_name) or {})
+    return {
+        "show_labels": st.get("show_labels", pd.get("orbit_show_labels", gp.get("orbit_show_labels", cfg.get("orbit_show_labels", True)))),
+        "show_osd": st.get("show_osd", pd.get("orbit_show_osd", gp.get("orbit_show_osd", cfg.get("orbit_show_osd", True)))),
+        "sys_color": st.get("sys_color", pd.get("orbit_sys_color", gp.get("orbit_sys_color", cfg.get("orbit_sys_color", False)))),
+        "custom_color": st.get("custom_color", pd.get("orbit_custom_color", gp.get("orbit_custom_color", cfg.get("orbit_custom_color", "")))),
+    }
+
 if __name__ == "__main__":
     import fcntl
     _lk_fd = open(os.path.join(_RT, "litio_orbit.lock"), "w")
@@ -758,7 +770,7 @@ if __name__ == "__main__":
         s2, ca2, ic2 = get_active_orbit_slots(c2, s_name)
         w.slots, w.hovered, w.center_act, w._c_held = (s2 if s2 else DEFAULT_SLOTS), -1, ca2, False
         w.app_icon = ic2 if ic2 else QIcon()
-        w.show_labels, w.show_osd, w.use_sys_color, w.custom_color = c2.get("orbit_show_labels", True), c2.get("orbit_show_osd", True), c2.get("orbit_sys_color", False), c2.get("orbit_custom_color", "")
+        st2 = get_orbit_style(c2, s_name); w.show_labels, w.show_osd, w.use_sys_color, w.custom_color = st2["show_labels"], st2["show_osd"], st2["sys_color"], st2["custom_color"]
         w._gauge = None; w._born = time.monotonic(); w._ratchet_forced = False; w._ratchet_mode = "restore"
         pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
         w.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
