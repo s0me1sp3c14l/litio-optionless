@@ -4,7 +4,7 @@ import haptic_mx4
 import i18n
 from i18n import tr
 import sys, os, re, json, datetime, subprocess, xml.etree.ElementTree as ET
-from PyQt6.QtWidgets import (
+from PyQt6.QtWidgets import (QGraphicsOpacityEffect, 
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
     QPushButton, QComboBox, QLineEdit, QCheckBox, QCheckBox, QMessageBox, QFrame, QStackedWidget, QListWidget,
     QSystemTrayIcon, QMenu, QInputDialog, QGraphicsOpacityEffect, QSlider, QCheckBox, QFileDialog
@@ -122,9 +122,10 @@ class DeviceStatusPill(QFrame):
 class DevicePickerCard(QWidget):
     def __init__(self, dev_info, on_pick, parent=None, alias="", on_rename=None):
         super().__init__(parent)
-        self.dev, self.on_pick, self.on_rename, self._scale = dev_info, on_pick, on_rename, 1.0
+        self.dev, self.on_pick, self.on_rename, self._scale, self._focus = dev_info, on_pick, on_rename, 1.0, 1.0
         self.setFixedSize(260, 340); self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(tr("Klicken zum Konfigurieren · Rechtsklick für eigenen Gerätenamen"))
+        self.op_fx = QGraphicsOpacityEffect(self); self.op_fx.setOpacity(1.0); self.setGraphicsEffect(self.op_fx)
         self.anim = QVariantAnimation(self); self.anim.setDuration(180); self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.anim.valueChanged.connect(lambda v: (setattr(self, "_scale", float(v)), self.update()))
         vl = QVBoxLayout(self); vl.setContentsMargins(12, 218, 12, 10); vl.setSpacing(4); vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -134,7 +135,11 @@ class DevicePickerCard(QWidget):
         if sub_t:
             tl = QLabel(sub_t); tl.setStyleSheet("font-size: 11px; font-weight: 600; color: #C084FC; background: transparent;"); tl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(tl)
         row = QHBoxLayout(); row.addStretch(); row.addWidget(DeviceStatusPill(dev_info["conn"], dev_info["battery"])); row.addStretch(); vl.addLayout(row)
-    def enterEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.08); self.anim.start()
+    def set_focus_factor(self, f):
+        f = max(0.0, min(1.0, float(f)))
+        if abs(f - self._focus) > 0.005:
+            self._focus = f; self.op_fx.setOpacity(0.25 + 0.75 * f); self.update()
+    def enterEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.07); self.anim.start()
     def leaveEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.0); self.anim.start()
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.RightButton and self.on_rename: self.on_rename(self.dev); return
@@ -142,7 +147,7 @@ class DevicePickerCard(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         mk = {"MX Master": "mx_master", "MX Master 2S": "mx_master_2s", "MX Master 3": "mx_master_3s", "MX Master 3S": "mx_master_3s", "MX Master 4": "mx_master_4"}.get(self.dev["name"], "mx_master_3s")
-        sp = os.path.join(APP_DIR, f"{mk}.svg"); bw, bh = 135 * self._scale, 195 * self._scale; rx, ry = (self.width() - bw) / 2.0, 18 + (195 - bh) / 2.0
+        sp = os.path.join(APP_DIR, f"{mk}.svg"); f_sc = 0.88 + 0.18 * self._focus; bw, bh = 135 * self._scale * f_sc, 195 * self._scale * f_sc; rx, ry = (self.width() - bw) / 2.0, 18 + (195 - bh) / 2.0
         if os.path.exists(sp):
             rx_xml = ET.fromstring(open(sp, encoding="utf-8").read())
             for pe in list(rx_xml.iter()):
@@ -164,275 +169,67 @@ class ShortcutRecorderEdit(QLineEdit):
     def focusInEvent(self, e): super().focusInEvent(e); self.setStyleSheet("border: 1.5px solid #A855F7; background-color: #1A1626;")
     def focusOutEvent(self, e): super().focusOutEvent(e); self.setStyleSheet("")
     def keyPressEvent(self, e):
-        k = e.key(); solo = {Qt.Key.Key_Control: "Control_L", Qt.Key.Key_Shift: "Shift_L", Qt.Key.Key_Alt: "Alt_L", Qt.Key.Key_Super_L: "Super_L", Qt.Key.Key_Super_R: "Super_L"}
-        if k in solo: self.setText(solo[k]); e.accept(); return
-        mods = [n for flag, n in [(Qt.KeyboardModifier.ControlModifier, "ctrl"), (Qt.KeyboardModifier.AltModifier, "alt"), (Qt.KeyboardModifier.ShiftModifier, "shift"), (Qt.KeyboardModifier.MetaModifier, "Super_L")] if e.modifiers() & flag]
-        sp = {Qt.Key.Key_Return: "Return", Qt.Key.Key_Enter: "Return", Qt.Key.Key_Escape: "Escape", Qt.Key.Key_Tab: "Tab", Qt.Key.Key_Backspace: "BackSpace", Qt.Key.Key_Delete: "Delete", Qt.Key.Key_Space: "space", Qt.Key.Key_Plus: "plus", Qt.Key.Key_Minus: "minus", Qt.Key.Key_Left: "Left", Qt.Key.Key_Right: "Right", Qt.Key.Key_Up: "Up", Qt.Key.Key_Down: "Down"}
-        if k in sp: ks = sp[k]
-        elif Qt.Key.Key_F1 <= k <= Qt.Key.Key_F24: ks = f"F{k - Qt.Key.Key_F1 + 1}"
-        else:
-            tc = e.text()
-            if tc and len(tc) == 1 and tc.isprintable() and "ctrl" not in mods and "alt" not in mods: self.setText(tc); e.accept(); return
-            ks = chr(k).lower() if (Qt.Key.Key_A <= k <= Qt.Key.Key_Z or Qt.Key.Key_0 <= k <= Qt.Key.Key_9) else ""
-        if ks: self.setText("+".join(mods + [ks]) if mods else ks)
-        e.accept()
-
-class GestureVisualPad(QWidget):
-    def __init__(self, on_dir, parent=None):
-        super().__init__(parent); self.on_dir, self.sel_dir, self.model = on_dir, "up", "MX Master 3S"; self.dir_values = {"up": "", "down": "", "left": "", "right": "", "click": ""}; self.setFixedSize(360, 252)
-        self.zones = {"up": QRectF(125, 2, 110, 32), "down": QRectF(125, 218, 110, 32), "left": QRectF(4, 110, 102, 32), "right": QRectF(254, 110, 102, 32), "click": QRectF(132, 110, 96, 32)}
-    def set_values(self, vals):
-        for k in self.dir_values: self.dir_values[k] = vals.get(k, "") if isinstance(vals, dict) else ""
-        self.update()
-    def mousePressEvent(self, e):
-        for d, r in self.zones.items():
-            if r.contains(QPointF(e.position())): self.sel_dir = d; self.update(); self.on_dir(d); return
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); cx, cy = self.width() / 2.0, self.height() / 2.0
-        mk = {"MX Master": "mx_master", "MX Master 2S": "mx_master_2s", "MX Master 3": "mx_master_3s", "MX Master 3S": "mx_master_3s", "MX Master 4": "mx_master_4"}.get(self.model, "mx_master_3s"); sp = os.path.join(APP_DIR, f"{mk}.svg")
-        if os.path.exists(sp):
-            rx_xml = ET.parse(sp).getroot()
-            for el_x in list(rx_xml.iter()):
-                for ch in list(el_x):
-                    if any(k in ch.get("id", "") for k in ("thfwd", "thback", "thmb_gest", "modeswitch", "hotspot", "switch")): el_x.remove(ch)
-                if "stroke" in el_x.attrib and el_x.get("stroke") != "none": el_x.set("stroke", "#00ffff"); el_x.set("stroke-width", str(float(el_x.get("stroke-width", "1.5")) * 1.9))
-                if "style" in el_x.attrib: el_x.set("style", re.sub(r"stroke:[^;]+", "stroke:#00ffff", el_x.get("style")))
-            rnd = QSvgRenderer(QByteArray(ET.tostring(rx_xml, encoding="utf-8"))); ds = rnd.defaultSize()
-            if ds.width() > 0: sc = min(98.0 / ds.width(), 128.0 / ds.height()); rnd.render(p, QRectF(cx - ds.width()*sc/2, cy - ds.height()*sc/2, ds.width()*sc, ds.height()*sc))
-        arrows = {"up": "↑", "down": "↓", "left": "←", "right": "→", "click": "●"}
-        for d, r in self.zones.items():
-            sel = (d == self.sel_dir); p.setPen(QPen(QColor("#C084FC" if sel else "#3A334F"), 1.6 if sel else 1.1)); p.setBrush(QBrush(QColor("#2D2142" if sel else "#121018"))); p.drawRoundedRect(r, 8, 8)
-            val = self.dir_values.get(d) or "—"; val = val[:9] + "…" if len(val) > 10 else val; p.setPen(QColor("#FFFFFF" if sel else "#C8C1D6")); p.drawText(r, Qt.AlignmentFlag.AlignCenter, f"{arrows[d]} {val}")
-
-class MouseVisualWidget(QWidget):
-    def __init__(self, on_sel, parent=None):
-        super().__init__(parent); self.on_sel, self.sel_slot, self.model = on_sel, "gesture_click", "MX Master 3S"; self.setMinimumSize(560, 440)
-        self.anchors = json.load(open(ANCHORS_FILE, encoding="utf-8")) if os.path.exists(ANCHORS_FILE) else {}
-        self.slots = {"forward": ("left", 68, "thfwd", 0.20, 0.47), "back": ("left", 118, "thback", 0.20, 0.54), "thumb_up": ("left", 188, "thumbwheel", 0.28, 0.48), "thumb_down": ("left", 238, "thumbwheel", 0.28, 0.50), "gesture_click": ("left", 315, "thmb_gest", 0.09, 0.59), "middle_click": ("right", 90, "scrollwheel", 0.61, 0.21), "mode_shift": ("right", 180, "modeswitch", 0.62, 0.39), "haptic_panel": ("bottom", 392, "haptic", 0.14, 0.68)}
-        self.btns = {}
-        for slot, (side, y, _, _, _) in self.slots.items():
-            b = QPushButton(ACTION_LABELS[slot], self); b.setObjectName("HotspotBtn"); b.setFixedSize(b.sizeHint().width() + 24, 32); b.clicked.connect(lambda _, sl=slot: self.select_slot(sl)); self.btns[slot] = b
-    def set_model(self, m): self.model = m; self.update()
-    def select_slot(self, s):
-        self.sel_slot = s
-        for k, b in self.btns.items(): b.setProperty("selected", "true" if k == s else "false"); b.style().unpolish(b); b.style().polish(b)
-        self.on_sel(s)
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); w, h = self.width(), self.height()
-        mk = {"MX Master": "mx_master", "MX Master 2S": "mx_master_2s", "MX Master 3": "mx_master_3s", "MX Master 3S": "mx_master_3s", "MX Master 4": "mx_master_4"}.get(self.model, "mx_master_3s")
-        sp = os.path.join(APP_DIR, f"{mk}.svg"); bw, bh = 240, 360; rx, ry, rw, rh = (w - bw) / 2.0, (h - bh) / 2.0, float(bw), float(bh)
-        if os.path.exists(sp):
-            rnd = QSvgRenderer(sp); ds = rnd.defaultSize()
-            if ds.width() > 0 and ds.height() > 0: sc = min(bw / ds.width(), bh / ds.height()); rw, rh = ds.width() * sc, ds.height() * sc; rx, ry = (w - rw) / 2.0, (h - rh) / 2.0; rnd.render(p, QRectF(rx, ry, rw, rh))
-        ma = self.anchors.get(mk, {})
-        for slot, (side, y, a_key, fx, fy) in self.slots.items():
-            b = self.btns[slot]; b.move(12 if side == "left" else w - b.width() - 12, y); ax, ay = ma.get(a_key, [fx, fy])
-            if slot == "thumb_down": ay = min(0.95, ay + 0.035)
-            tx, ty = rx + ax * rw, ry + ay * rh; sx = b.x() + b.width() if side == "left" else b.x(); sy = b.y() + b.height() / 2.0
-            sel = (slot == self.sel_slot); p.setPen(QPen(QColor("#A855F7" if sel else "#3B354D"), 2.2 if sel else 1.4)); p.drawLine(QPointF(sx, sy), QPointF(tx, ty))
-
-SLOT_SHORTCUTS = (
-    (tr("Benutzerdefiniert..."), ""),
-    (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"),
-    (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"),
-    (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"),
-    (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"),
-    (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"),
-    (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"),
-    (tr("Lautstärke Runter"), "XF86AudioLowerVolume"),
-    (tr("Ton Stumm"), "XF86AudioMute"),
-    ("Play / Pause", "XF86AudioPlay"),
-    (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"),
-    (tr("Nächster Track (Media Next)"), "XF86AudioNext"),
-    (tr("Mikrofon Stumm"), "mic_mute"),
-    (tr("Helligkeit hoch"), "XF86MonBrightnessUp"),
-    (tr("Helligkeit runter"), "XF86MonBrightnessDown"),
-    (tr("Energieprofil umschalten"), "power_profile_cycle"),
-    (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"),
-    (tr("Desktop links wechseln"), "ctrl+alt+left"),
-    (tr("Desktop rechts wechseln"), "ctrl+alt+right"),
-    (tr("Fenster maximieren"), "alt+F10"),
-    (tr("Fenster minimieren"), "window_minimize"),
-    (tr("Super / Startmenü"), "Super_L"),
-    (tr("Kopieren (Strg+C)"), "ctrl+c"),
-    (tr("Einfügen (Strg+V)"), "ctrl+v"),
-    (tr("Ausschneiden (Strg+X)"), "ctrl+x"),
-    (tr("Rückgängig (Strg+Z)"), "ctrl+z"),
-    (tr("System-Updates öffnen"), "sys_updates"),
-    (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"),
-    (tr("Computer sperren"), "system_lock"),
-    (tr("Computer Standby"), "system_suspend"),
-    (tr("Global übernehmen (Standard)"), ""),
-    (tr("Deaktiviert / Natives Verhalten"), "none"),
-)
-GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
-
-_DROP_PROCS = []
-def _run_color_proc(args, cb):
-    p = QProcess(); _DROP_PROCS.append(p)
-    def _done(*_a):
-        out = bytes(p.readAllStandardOutput()).decode("utf-8", "ignore").strip()
-        _DROP_PROCS.remove(p) if p in _DROP_PROCS else None; p.deleteLater()
-        m = re.search(r"#([0-9A-Fa-f]{6,8})", out)
-        if m: cb("#" + m.group(1).upper())
-    p.finished.connect(_done); p.start(args[0], args[1:])
-
-def _pick_screen_color(cb, host=None):
-    code = "import time,gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);from Xlib import X,display,cursorfont;time.sleep(0.2);d=display.Display();r=d.screen().root;c=d.create_font_cursor(cursorfont.XC_crosshair);[r.grab_pointer(True,X.ButtonPressMask,X.GrabModeAsync,X.GrabModeAsync,X.NONE,c,X.CurrentTime)==X.GrabSuccess and None for _ in [1]];d.sync();ev=next(e for e in iter(d.next_event,None) if e.type==X.ButtonPress);r.ungrab_pointer(X.CurrentTime);d.sync();pb=Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),int(ev.root_x),int(ev.root_y),1,1) if ev.detail==1 else None;px=pb.get_pixels() if pb else None;print(f'#{px[0]:02X}{px[1]:02X}{px[2]:02X}' if px else '')"
-    _run_color_proc(["/usr/bin/python3", "-c", code], cb)
-
-def _populate_action_combo(cb, items, is_bubble=False):
-    cb.clear()
-    lbl_map = {v: l for l, v in items if v}
-    allowed = set(lbl_map.keys())
-    cb.addItem(tr("Benutzerdefiniert..."), "")
-    cats = ((
-        (tr("── LiTiO Spezial ──"), ("sys_sound", "mic_mute", "sys_display", "power_profile_cycle")),
-        (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
-        (tr("── System & Einstellungen ──"), ("sys_updates", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
-    ) if is_bubble else (
-        (tr("── Allgemein & Spezial ──"), ("gesture_mode", "orbit_ring", "smartshift_toggle", "hscroll_left", "hscroll_right", "none")),
-        (tr("── Audio & Medien ──"), ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext", "mic_mute")),
-        (tr("── System & Einstellungen ──"), ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "power_profile_cycle", "sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
-    )) + (
-        (tr("── Fenster & Desktop ──"), ("ctrl+alt+left", "ctrl+alt+right", "alt+tab", "alt+F10", "window_minimize", "Super_L")),
-        (tr("── Bearbeiten ──"), ("ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z")),
-    )
-    used = set()
-    for title, keys in cats:
-        sub = tuple(k for k in keys if k in allowed)
-        if not sub: continue
-        cb.addItem(title, "__hdr__")
-        it = cb.model().item(cb.count() - 1)
-        if it: it.setEnabled(False)
-        for k in sub:
-            cb.addItem("   " + lbl_map[k], k); used.add(k)
-    for l, v in items:
-        if v and v not in used: cb.addItem(l, v)
-
-def ensure_daemon_running():
-    try:
-        out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], text=True).strip()
-        if out: return
-    except Exception: pass
-    subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open("/tmp/litio.log", "a"), stderr=subprocess.STDOUT)
-
-class LitioOptionlessWindow(QMainWindow):
-    bolt_msg = pyqtSignal(str)
-    def __init__(self):
-        super().__init__(); ensure_daemon_running()
-        self.setWindowTitle("LiTiO"); self.setWindowIcon(QIcon(os.path.join(APP_DIR, "litio-icon.svg"))); self.setFixedSize(1080, 700)
-        self.devices = json.load(open(DEVICES_FILE, encoding="utf-8")) if os.path.exists(DEVICES_FILE) else {"MX Master 3S": {"logid_name": "MX Master 3S", "cids": {"gesture": "0xc3", "back": "0x53", "forward": "0x56", "middle": "0x52", "mode_shift": "0xd7"}}}
-        os.makedirs(CONFIG_DIR, exist_ok=True); ensure_config()
-        self.config = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {"language": "de", "profiles": {"Global (Standard)": {"buttons": {}}}}
-        self.connected = query_connected_mice(self.devices); self.active_dev = next(iter(self.connected), {"name": "MX Master 4", "conn": tr("Keine"), "battery": 0}); self.current_profile, self.current_slot = "Global (Standard)", "gesture_click"
-        if subprocess.run(["pgrep", "-f", "[l]ogimx_daemon.py"], stdout=subprocess.DEVNULL).returncode != 0:
-            QTimer.singleShot(450, ensure_daemon_running)
-        self.root_stack = QStackedWidget(); self.setCentralWidget(self.root_stack)
-        self.root_stack.addWidget(self.build_picker_screen()); self.root_stack.addWidget(self.build_config_screen()); self.setup_tray()
-        self.open_device(next(iter(self.connected))) if len(self.connected) == 1 else self.root_stack.setCurrentIndex(0)
-    def _make_lang_box(self):
-        cb = QComboBox(); cb.setToolTip("Sprache / Language / Idioma / Langue / Lingvo")
-        for lc, ln in i18n.LANGUAGES: cb.addItem(ln, lc)
-        cb.setCurrentIndex(max(0, cb.findData(i18n.get_lang())))
-        def _chg(idx):
-            lc = cb.itemData(idx); i18n.set_lang(lc); self.config["language"] = lc
-            json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
-            os.execv(sys.executable, [sys.executable] + sys.argv)
-        cb.currentIndexChanged.connect(_chg); return cb
-
-    def build_picker_screen(self):
-        w = QWidget(); vl = QVBoxLayout(w); vl.setContentsMargins(24, 26, 24, 24)
-        hdr = QLabel("LiTiOptionless"); hdr.setStyleSheet("font-size: 22px; font-weight: 800; color: #C084FC;"); hdr.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(hdr)
-        sub = QLabel(tr("Wähle ein verbundenes Gerät zur Konfiguration")); sub.setStyleSheet("color: #9C94AD; margin-bottom: 8px;"); sub.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(sub)
-        self.carousel_stage = QWidget(); self.carousel_stage.setFixedSize(1032, 380)
-        self.btn_prev = QPushButton("◀", self.carousel_stage); self.btn_prev.setObjectName("SecondaryBtn"); self.btn_prev.setFixedSize(42, 64); self.btn_prev.move(8, 158)
-        self.btn_next = QPushButton("▶", self.carousel_stage); self.btn_next.setObjectName("SecondaryBtn"); self.btn_next.setFixedSize(42, 64); self.btn_next.move(982, 158)
-        self.btn_prev.clicked.connect(lambda: self._shift_carousel(-1)); self.btn_next.clicked.connect(lambda: self._shift_carousel(1))
-        self.carousel_offset = 0; self.card_widgets = {}; self._card_anims = []
-        vl.addStretch(); vl.addWidget(self.carousel_stage, 0, Qt.AlignmentFlag.AlignCenter); vl.addStretch()
-        self._refresh_picker_cards(animate=False)
-        self.scan_timer = QTimer(self); self.scan_timer.timeout.connect(self._poll_devices); self.scan_timer.start(2200)
-        foot = QHBoxLayout(); foot.addStretch(); ab = QPushButton(tr("+ Gerät hinzufügen")); ab.setObjectName("SecondaryBtn"); ab.clicked.connect(self.open_add_device_overlay); foot.addWidget(ab); foot.addSpacing(10)
-        self.sim_cb = QCheckBox(tr("🧪 Alle Modelle simulieren")); self.sim_cb.setStyleSheet("color: #B4A8C8; font-weight: 600;"); self.sim_cb.toggled.connect(lambda _: self._refresh_picker_cards(animate=False)); foot.addWidget(self.sim_cb); foot.addSpacing(10)
-        foot.addWidget(self._make_lang_box()); foot.addStretch(); vl.addLayout(foot); return w
-    def open_about_overlay(self):
-        ov = QFrame(self); ov.setObjectName("SubOv"); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("QFrame#SubOv { background-color: rgba(10, 8, 16, 210); }")
-        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(480, 310); card.move((self.width()-480)//2, (self.height()-310)//2)
-        vl = QVBoxLayout(card); vl.setContentsMargins(24, 20, 24, 20); vl.setSpacing(10)
-        tl = QLabel(tr("Über") + " LiTiO"); tl.setAlignment(Qt.AlignmentFlag.AlignCenter); tl.setStyleSheet("font-size: 18px; font-weight: 800; color: #C084FC; background: transparent;"); vl.addWidget(tl)
-        d1 = QLabel("a LInux raTIonal Optionless tool for Logitech® MX Devices\n\nmade with Gemini, Grass and Tea Earl Grey, hot")
-        d1.setAlignment(Qt.AlignmentFlag.AlignCenter); d1.setWordWrap(True); d1.setStyleSheet("color: #E8E3F2; font-size: 13px; background: transparent;"); vl.addWidget(d1)
-        lnk = QLabel('<a href="https://github.com/s0me1sp3c14l/litio-optionless" style="color:#C084FC; text-decoration:none;">GitHub · s0me1sp3c14l/litio-optionless</a><br><a href="https://die-partei.social/@s0me1_sp3c14l" style="color:#C084FC; text-decoration:none;">Mastodon · @s0me1_sp3c14l@die-partei.social</a>')
-        lnk.setAlignment(Qt.AlignmentFlag.AlignCenter); lnk.setOpenExternalLinks(True); lnk.setStyleSheet("font-size: 13px; font-weight: 600; background: transparent;"); vl.addWidget(lnk)
-        cp = QLabel("Chris Loth, 2026"); cp.setAlignment(Qt.AlignmentFlag.AlignCenter); cp.setStyleSheet("color: #9C94AD; font-size: 12px; background: transparent;"); vl.addWidget(cp); vl.addStretch()
-        cb = QPushButton(tr("Schließen")); cb.setObjectName("AccentBtn"); cb.clicked.connect(ov.deleteLater); vl.addWidget(cb, 0, Qt.AlignmentFlag.AlignCenter); ov.show()
-
-    def open_add_device_overlay(self):
-        ov = QFrame(self); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("background-color: rgba(12, 10, 18, 215);")
-        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(560, 300); card.move((self.width() - 560) // 2, (self.height() - 300) // 2)
-        cl = QVBoxLayout(card); cl.setContentsMargins(24, 22, 24, 22); cl.setSpacing(14)
-        h = QLabel(tr("+ Logitech-Maus verbinden (Bolt & Bluetooth)")); h.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC; background: transparent;"); cl.addWidget(h)
-        info = QLabel(tr("1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in LiTiO.")); info.setWordWrap(True); info.setStyleSheet("color: #E8E3F2; background: transparent;"); cl.addWidget(info); cl.addStretch()
-        row = QHBoxLayout()
-        bolt_b = QPushButton(tr("Mit Logi Bolt koppeln")); bolt_b.setObjectName("AccentBtn"); st_lbl = QLabel(tr("Bereit.")); self.bolt_msg.connect(st_lbl.setText); st_lbl.setWordWrap(True); st_lbl.setStyleSheet("color: #38BDF8; font-weight: 600; background: transparent;"); cl.insertWidget(2, st_lbl); bolt_b.clicked.connect(lambda: threading.Thread(target=run_bolt_pair, args=(lambda msg: self.bolt_msg.emit(msg),), daemon=True).start()); row.addWidget(bolt_b)
-        bt_b = QPushButton("Bluetooth"); bt_b.setObjectName("SecondaryBtn"); bt_b.clicked.connect(lambda: subprocess.Popen(("bash", "-c", "blueman-manager || cinnamon-settings bluetooth"))); row.addWidget(bt_b)
-        cl_b = QPushButton(tr("Schließen")); cl_b.setObjectName("SecondaryBtn"); cl_b.clicked.connect(ov.deleteLater); row.addWidget(cl_b); cl.addLayout(row); ov.show()
-
-    def _all_picker_devices(self):
-        devs = list(self.connected)
-        if getattr(self, "sim_cb", None) and self.sim_cb.isChecked():
-            present = {d["name"] for d in devs}
-            for m in MODEL_ORDER:
-                if m in self.devices and m not in present:
-                    devs.append({"uid": f"{m}|demo", "name": m, "conn": "Demo", "battery": 100, "tag": "Demo"})
-        return devs
-    def _rename_device(self, dev):
-        uid = dev.get("uid", dev["name"]); aliases = self.config.setdefault("device_aliases", {})
-        cur = aliases.get(uid, "")
-        txt, ok = QInputDialog.getText(self, tr("Gerät umbenennen"), tr("Eigener Gerätename / Alias (leer = Standard):"), text=cur)
-        if ok:
-            if txt.strip(): aliases[uid] = txt.strip()
-            else: aliases.pop(uid, None)
-            json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
-            for k in list(self.card_widgets.keys()): self.card_widgets.pop(k).deleteLater()
-            self._refresh_picker_cards(animate=False)
-    def keyPressEvent(self, e):
         if self.root_stack.currentIndex() == 0:
             if e.key() == Qt.Key.Key_Left: self._shift_carousel(-1); return
             if e.key() == Qt.Key.Key_Right: self._shift_carousel(1); return
             if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 devs = self._all_picker_devices()
                 if devs:
-                    mid = min(len(devs) - 1, self.carousel_offset + (1 if len(devs[self.carousel_offset:self.carousel_offset+3]) >= 2 else 0))
-                    self.open_device(devs[mid]); return
+                    idx = max(0, min(len(devs) - 1, int(round(self.scroll_target))))
+                    self.open_device(devs[idx]); return
         super().keyPressEvent(e)
 
     def _shift_carousel(self, delta):
         tot = len(self._all_picker_devices())
-        self.carousel_offset = max(0, min(max(0, tot - 3), self.carousel_offset + delta)); self._refresh_picker_cards(animate=True)
+        if tot <= 0: return
+        self.scroll_target = float(max(0, min(tot - 1, int(round(self.scroll_target)) + delta)))
+        self.carousel_offset = int(self.scroll_target)
+        if not self._car_tm.isActive(): self._car_tm.start(16)
+
+    def _tick_carousel(self):
+        diff = self.scroll_target - self.scroll_pos
+        self.scroll_vel = self.scroll_vel * 0.72 + diff * 0.24
+        self.scroll_pos += self.scroll_vel
+        if abs(diff) < 0.002 and abs(self.scroll_vel) < 0.002:
+            self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0; self._car_tm.stop()
+        self._layout_carousel_cards()
+
     def _refresh_picker_cards(self, animate=True):
-        for a in self._card_anims: a.stop()
-        self._card_anims.clear(); devs = self._all_picker_devices(); total = len(devs); self.carousel_offset = max(0, min(max(0, total - 3), self.carousel_offset))
+        devs = self._all_picker_devices(); total = len(devs)
         valid_uids = {d.get("uid", d["name"]) for d in devs}
-        self.btn_prev.setVisible(total > 3 and self.carousel_offset > 0); self.btn_next.setVisible(total > 3 and self.carousel_offset + 3 < total)
         for uid in list(self.card_widgets.keys()):
             if uid not in valid_uids: w = self.card_widgets.pop(uid); w.hide(); w.deleteLater()
-        cw, ch, gap = 260, 340, 28; n = min(3, total); start_x = (self.carousel_stage.width() - (n * cw + max(0, n - 1) * gap)) // 2
         aliases = self.config.get("device_aliases", {})
+        for dev in devs:
+            uid = dev.get("uid", dev["name"])
+            if uid not in self.card_widgets:
+                self.card_widgets[uid] = DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device)
+        max_i = max(0, total - 1)
+        self.scroll_target = float(max(0, min(max_i, int(round(self.scroll_target if total != 1 else 0)))))
+        if not animate:
+            self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0
+        elif not self._car_tm.isActive():
+            self._car_tm.start(16)
+        self._layout_carousel_cards()
+
+    def _layout_carousel_cards(self):
+        devs = self._all_picker_devices(); total = len(devs)
+        t_idx = int(round(self.scroll_target)) if total else 0
+        self.btn_prev.setVisible(total > 1 and t_idx > 0); self.btn_next.setVisible(total > 1 and t_idx < total - 1)
+        cw, step, cx = 260, 292, self.carousel_stage.width() / 2.0
         for idx, dev in enumerate(devs):
-            uid = dev.get("uid", dev["name"]); rel = idx - self.carousel_offset; in_view = 0 <= rel < 3
-            tx = start_x + rel * (cw + gap) if in_view else (-cw - 40 if rel < 0 else self.carousel_stage.width() + 40)
-            is_new = uid not in self.card_widgets
-            card = self.card_widgets.get(uid) or DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device); self.card_widgets[uid] = card
-            if is_new or not animate:
-                card.move(tx, 20); card.setVisible(in_view)
-            else:
-                if in_view and not card.isVisible():
-                    card.move(start_x + (3 if rel >= 0 else -1) * (cw + gap), 20); card.show()
-                an = QPropertyAnimation(card, b"pos", self); an.setDuration(220); an.setEasingCurve(QEasingCurve.Type.OutCubic); an.setStartValue(card.pos()); an.setEndValue(QPoint(tx, 20))
-                if not in_view: an.finished.connect(card.hide)
-                an.start(); self._card_anims.append(an)
+            uid = dev.get("uid", dev["name"]); card = self.card_widgets.get(uid)
+            if not card: continue
+            dist = idx - self.scroll_pos
+            if abs(dist) > 2.15:
+                if card.isVisible(): card.hide()
+                continue
+            if not card.isVisible(): card.show()
+            tx = int(round(cx + dist * step - cw / 2.0))
+            ty = int(round(20 + min(14.0, abs(dist) * 8.0)))
+            card.move(tx, ty)
+            card.set_focus_factor(max(0.0, 1.0 - abs(dist) * 0.58))
+            if abs(dist) < 0.35: card.raise_()
         self.btn_prev.raise_(); self.btn_next.raise_()
 
     def _poll_devices(self):
