@@ -147,9 +147,6 @@ def _open_any_mx():
     return res
 
 def _hid_xfer(fd, pkt, wait=0.25):
-    while select.select([fd], [], [], 0.005)[0]:
-        try: os.read(fd, 64)
-        except Exception: break
     h0, h1, h2, *_ = pkt
     hdr = bytes([h0, h1, h2])
     os.write(fd, pkt.ljust(20, b'\x00')); t0 = time.time()
