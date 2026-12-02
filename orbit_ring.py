@@ -167,19 +167,19 @@ class SpecialBubblePreview(QWidget):
         is_pwr = act in ("power_profile_cycle", "sys_power")
         c = QColor("#22C55E") if is_pwr else (_special_bubble_glow(act, None, self.item.get("glow_color", "")) or QColor("#A855F7"))
         p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, 232))); p.drawRoundedRect(4, 4, 187, 187, 18, 18)
-        cx, cy, gr, deg = 40.0, 148.0, 92.0, 50.0
+        cx, cy, gr, deg = 31.0, 148.0, 92.0, 50.0
         arc_r = QRectF(cx - gr, cy - gr, gr * 2, gr * 2); p.setBrush(Qt.BrushStyle.NoBrush)
         for col_i, w_i in ((QColor(c.red(),c.green(),c.blue(),80), 32), (c.darker(220), 24), (c, 17), (c.lighter(165), 4)):
             p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(arc_r, int(deg*16), -54*16)
         rad = math.radians(deg); bx, by, rb = cx + math.cos(rad) * gr, cy - math.sin(rad) * gr, 34.0
         rg = QRadialGradient(QPointF(bx, by), rb); b0 = _parse_hex_rgba(self.item.get("fill_color", "")) or QColor(th["bub_act"])
-        rg.setColorAt(0.0, QColor(b0.red(), b0.green(), b0.blue(), 244)); rg.setColorAt(0.65, QColor(b0.red(), b0.green(), b0.blue(), 206)); rg.setColorAt(1.0, QColor(b0.red(), b0.green(), b0.blue(), 138))
+        a0 = b0.alpha() if len(str(self.item.get("fill_color","")).strip().lstrip("#"))==8 else 244; rg.setColorAt(0.0, QColor(b0.red(), b0.green(), b0.blue(), a0)); rg.setColorAt(0.65, QColor(b0.red(), b0.green(), b0.blue(), int(a0*0.844))); rg.setColorAt(1.0, QColor(b0.red(), b0.green(), b0.blue(), int(a0*0.566)))
         gc = QColor("#22C55E") if is_pwr else c
         p.setPen(QPen(QColor(gc.red(), gc.green(), gc.blue(), 75), 9.5)); p.drawEllipse(QPointF(bx, by), rb, rb)
         p.setPen(QPen(QColor(gc.red(), gc.green(), gc.blue(), 150), 5.0)); p.drawEllipse(QPointF(bx, by), rb, rb)
         p.setPen(QPen(gc, 2.6)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx, by), rb, rb)
         draw_orbit_icon(p, QRectF(bx-rb, by-rb, rb*2, rb*2), self.item.get("icon", "vec:volume"), QColor("#FFFFFF"), 21)
-        p.setFont(QFont("Sans", 14, QFont.Weight.Bold)); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(28, 128, 74, 32), Qt.AlignmentFlag.AlignCenter, "75%")
+        p.setFont(QFont("Sans", 14, QFont.Weight.Bold)); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(21, 128, 74, 32), Qt.AlignmentFlag.AlignCenter, "75%")
 
 class OrbitVisualPad(QWidget):
     def __init__(self, slots, on_pick, show_labels=True, use_sys_color=False, custom_color=""):
@@ -224,7 +224,7 @@ class OrbitVisualPad(QWidget):
         b_pos = []
         for i, item in enumerate(self.slots[:8]):
             rad = math.radians(i*45-90); bx, by = 175+math.cos(rad)*115, 175+math.sin(rad)*115; act = (i==self.sel); rb = 40 if act else 36; b_pos.append((bx,by,rb,act,item))
-            bc = (_parse_hex_rgba(item.get("fill_color", "")) or QColor(th["bub_act"])) if act else QColor("#221C30"); rg = QRadialGradient(QPointF(bx,by),rb); c1,c2,c3 = QColor(bc),QColor(bc),QColor(bc); c1.setAlpha(int((244 if act else 226)*asc)); c2.setAlpha(int((206 if act else 182)*asc)); c3.setAlpha(int((138 if act else 115)*asc)); rg.setColorAt(0.0,c1); rg.setColorAt(0.65,c2); rg.setColorAt(1.0,c3); sp = _special_bubble_glow(item.get("action",""), g, item.get("glow_color","")) if act else None; p.setBrush(Qt.BrushStyle.NoBrush); (p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),68),8.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),142),4.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(sp,2.4))) if sp else p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"],2.4 if act else 1.5)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx,by),rb,rb)
+            bc = (_parse_hex_rgba(item.get("fill_color", "")) or QColor(th["bub_act"])) if act else QColor("#221C30"); rg = QRadialGradient(QPointF(bx,by),rb); c1,c2,c3 = QColor(bc),QColor(bc),QColor(bc); has_fa = act and len(str(item.get("fill_color","")).strip().lstrip("#"))==8; a0 = bc.alpha() if has_fa else int((244 if act else 226)*asc); c1.setAlpha(a0); c2.setAlpha(int(a0*(0.844 if act else 0.805))); c3.setAlpha(int(a0*(0.566 if act else 0.509))); rg.setColorAt(0.0,c1); rg.setColorAt(0.65,c2); rg.setColorAt(1.0,c3); sp = _special_bubble_glow(item.get("action",""), g, item.get("glow_color","")) if act else None; p.setBrush(Qt.BrushStyle.NoBrush); (p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),68),8.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),142),4.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(sp,2.4))) if sp else p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"],2.4 if act else 1.5)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx,by),rb,rb)
             draw_orbit_icon(p, QRectF(bx-rb,by-rb,rb*2,rb*2), item.get("icon","•"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
         if g:
             fnt = QFont("Sans",11 if len(g_txt)>5 else 20,QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt); p.setPen(QColor("#0B0812"))
@@ -592,7 +592,7 @@ class OrbitRingOverlay(QWidget):
             base_c = (_parse_hex_rgba(item.get("fill_color", "")) or QColor(th["bub_act"])) if act else QColor("#221C30")
             rg = QRadialGradient(QPointF(bx, by), rb)
             c_in, c_mid, c_out = QColor(base_c), QColor(base_c), QColor(base_c)
-            c_in.setAlpha(int((244 if act else 226)*asc)); c_mid.setAlpha(int((206 if act else 182)*asc)); c_out.setAlpha(int((138 if act else 115)*asc))
+            has_fa = act and len(str(item.get("fill_color","")).strip().lstrip("#"))==8; a0 = base_c.alpha() if has_fa else int((244 if act else 226)*asc); c_in.setAlpha(a0); c_mid.setAlpha(int(a0*(0.844 if act else 0.805))); c_out.setAlpha(int(a0*(0.566 if act else 0.509)))
             rg.setColorAt(0.0, c_in); rg.setColorAt(0.65, c_mid); rg.setColorAt(1.0, c_out)
             sp_glow = _special_bubble_glow(item.get("action", ""), getattr(self, "_gauge", None), item.get("glow_color", "")) if act else None
             if sp_glow:

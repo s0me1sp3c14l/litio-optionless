@@ -250,17 +250,30 @@ SLOT_SHORTCUTS = (
 )
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
+class _DropSig(QObject):
+    picked = pyqtSignal(str)
+_DROP_SIG = None
 def _pick_screen_color(cb, host=None):
+    global _DROP_SIG
+    sig = _DropSig(); sig.picked.connect(cb); _DROP_SIG = sig
     def _run():
+        time.sleep(0.22)
         from Xlib import X, display, cursorfont
         d = display.Display(); root = d.screen().root
         cur = d.create_font_cursor(cursorfont.XC_crosshair)
-        root.grab_pointer(True, X.ButtonPressMask, X.GrabModeAsync, X.GrabModeAsync, X.NONE, cur, X.CurrentTime)
-        d.sync(); ev = d.next_event()
+        for _ in range(25):
+            if root.grab_pointer(True, X.ButtonPressMask, X.GrabModeAsync, X.GrabModeAsync, X.NONE, cur, X.CurrentTime) == X.GrabSuccess: break
+            time.sleep(0.05)
+        d.sync()
+        while True:
+            ev = d.next_event()
+            if ev.type == X.ButtonPress: break
         root.ungrab_pointer(X.CurrentTime); d.sync()
-        if ev.type == X.ButtonPress and ev.detail == 1:
-            x, y = int(ev.root_x), int(ev.root_y)
-            QTimer.singleShot(0, lambda: cb(QApplication.primaryScreen().grabWindow(0, x, y, 1, 1).toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper()))
+        if ev.detail == 1:
+            raw = root.get_image(int(ev.root_x), int(ev.root_y), 1, 1, X.ZPixmap, 0xffffffff).data
+            b, g, r = raw[0], raw[1], raw[2]
+            sig.picked.emit(f"#{r:02X}{g:02X}{b:02X}")
+        d.close()
     threading.Thread(target=_run, daemon=True).start()
 
 def _populate_action_combo(cb, items, is_bubble=False):
@@ -491,7 +504,10 @@ class LitioOptionlessWindow(QMainWindow):
                 rw = QHBoxLayout(); ed = QLineEdit(it.get(key, "")); ed.setPlaceholderText(ph); ed.setMaxLength(9); rw.addWidget(ed, 1)
                 ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
                 b_c = QPushButton("🎨"); b_c.setFixedWidth(42); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
-                b_c.clicked.connect(lambda _, e=ed, d=def_c: (c := QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel | QColorDialog.ColorDialogOption.DontUseNativeDialog), e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper()) if c.isValid() else None))
+                def _open_cd(e=ed, d=def_c):
+                    c = QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel | QColorDialog.ColorDialogOption.DontUseNativeDialog)
+                    if c.isValid(): e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper())
+                b_c.clicked.connect(_open_cd)
                 b_p = QPushButton("💧"); b_p.setFixedWidth(42); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
                 b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
                 rw.addWidget(b_c); rw.addWidget(b_p); sr.addLayout(rw); return ed
