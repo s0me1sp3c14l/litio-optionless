@@ -484,7 +484,7 @@ class LitioOptionlessWindow(QMainWindow):
             it = slots[pad.sel]; sub = QFrame(ov); sub.setGeometry(0, 0, ov.width(), ov.height()); sub.setStyleSheet("background-color: rgba(10, 8, 16, 210);")
             sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(560, 320); sc.move((ov.width()-560)//2, (ov.height()-320)//2)
             sl_v = QVBoxLayout(sc); sl_v.setContentsMargins(20, 16, 20, 16); sl_v.setSpacing(12)
-            st = QLabel(tr("Farbgebung: Spezialbubble & Balken")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
+            st = QLabel(tr("Farbgebung: Bubble/Gauge")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
             sb_h = QHBoxLayout(); sb_h.setSpacing(18); prv = orbit_ring.SpecialBubblePreview(it, hex_ed.text().strip()); sb_h.addWidget(prv)
             sr = QVBoxLayout(); sr.setSpacing(8)
             def _mk_row(title, key, ph, def_c):
@@ -495,7 +495,7 @@ class LitioOptionlessWindow(QMainWindow):
                 def _open_cd(e=ed, d=def_c):
                     ic = orbit_ring._parse_hex_rgba(e.text()) or d
                     rgba_s = f"rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255.0:.3f})"
-                    gc = f"import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('{rgba_s}');dlg.set_rgba(c);dlg.show_all();dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();hx='#'+f'{{int(rc.red*255):02X}}{{int(rc.green*255):02X}}{{int(rc.blue*255):02X}}'+(f'{{int(rc.alpha*255):02X}}' if rc.alpha<0.998 else '');print(hx if res==Gtk.ResponseType.OK else '')"
+                    gc = "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('" + rgba_s + "');dlg.set_rgba(c);dlg.show_all();dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{int(rc.red*255):02X}{int(rc.green*255):02X}{int(rc.blue*255):02X}{int(rc.alpha*255):02X}' if res==Gtk.ResponseType.OK else '')"
                     _run_color_proc(["/usr/bin/python3", "-c", gc], e.setText)
                 b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
