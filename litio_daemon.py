@@ -109,6 +109,20 @@ def _adjust_brightness_smooth(delta, show_osd):
             _write_sys_brightness(nxt, osd)
     threading.Thread(target=_worker, daemon=True).start()
 
+_OD_CACHE = {"max": 100, "ts": 0.0}
+def _get_max_vol():
+    now = time.monotonic()
+    if now - _OD_CACHE["ts"] < 1.0: return _OD_CACHE["max"]
+    mx = 100
+    for sch in ("org.cinnamon.desktop.sound", "org.gnome.desktop.sound"):
+        try:
+            out = subprocess.check_output(["gsettings", "get", sch, "allow-volume-above-100-percent"], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip().lower()
+            if out == "true": mx = 150; break
+            if out == "false": mx = 100; break
+        except Exception: pass
+    _OD_CACHE["max"], _OD_CACHE["ts"] = mx, now
+    return mx
+
 _VOL_LOCK = threading.Lock()
 _VOL_STATE = {"val": None, "ts": 0.0, "pending": 0, "busy": False, "osd": True}
 
@@ -117,14 +131,14 @@ def _read_sys_volume():
         out = subprocess.check_output(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=0.3).decode()
         for tok in out.split():
             if tok.endswith("%") and tok[:-1].isdigit():
-                return max(0, min(150, int(tok[:-1])))
+                return max(0, min(_get_max_vol(), int(tok[:-1])))
     except Exception: pass
     return None
 
 def _write_sys_volume(pct, show_osd):
     subprocess.call(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if show_osd:
-        ov = min(100, round(pct * 100 / 150))
+        mx = _get_max_vol(); ov = min(100, round(pct * 100 / mx))
         subprocess.Popen(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.ShowOSD", f"{{'icon': <'audio-volume-high'>, 'level': <int32 {ov}>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 def _adjust_volume_smooth(delta, show_osd):
@@ -145,7 +159,7 @@ def _adjust_volume_smooth(delta, show_osd):
                 if _VOL_STATE["val"] is None or now - _VOL_STATE["ts"] > 1.2:
                     cur = _read_sys_volume()
                     _VOL_STATE["val"] = cur if cur is not None else 50
-                nxt = max(0, min(150, _VOL_STATE["val"] + d))
+                nxt = max(0, min(_get_max_vol(), _VOL_STATE["val"] + d))
                 _VOL_STATE["val"] = nxt; _VOL_STATE["ts"] = now
             _write_sys_volume(nxt, osd)
     threading.Thread(target=_worker, daemon=True).start()
@@ -218,7 +232,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
         subprocess.Popen(["bash", "-c", "pactl set-source-mute @DEFAULT_SOURCE@ toggle; m=$(pactl get-source-mute @DEFAULT_SOURCE@ | awk '{print $2}'); [ \"$m\" = yes ] && ic=microphone-sensitivity-muted-symbolic || ic=microphone-sensitivity-high-symbolic; true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{'icon': <'$ic'>}\" >/dev/null 2>&1 || notify-send -t 1200 -i $ic -h string:x-canonical-private-synchronous:litio-mic 'Microphone' \"$m\""])
     elif sc in ("mic_vol_up", "mic_vol_down"):
         st = "+5%" if sc == "mic_vol_up" else "-5%"
-        subprocess.Popen(["bash", "-c", f"pactl set-source-volume @DEFAULT_SOURCE@ {st}; v=$(pactl get-source-volume @DEFAULT_SOURCE@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-source-volume @DEFAULT_SOURCE@ 100% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'microphone-sensitivity-high-symbolic'>, 'level': <int32 $ov>}}\" >/dev/null 2>&1 || ( [ \"$LITIO_OSD\" != \"0\" ] && notify-send -t 1000 -i microphone-sensitivity-high-symbolic -h int:value:$v -h string:x-canonical-private-synchronous:litio-mic 'Mic Volume' \"$v%\" )"])
+        subprocess.Popen(["bash", "-c", f"pactl set-source-volume @DEFAULT_SOURCE@ {st}; v=$(pactl get-source-volume @DEFAULT_SOURCE@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ ${v:-0} -gt 100 ] && pactl set-source-volume @DEFAULT_SOURCE@ 100% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'microphone-sensitivity-high-symbolic'>, 'level': <int32 $ov>}}\" >/dev/null 2>&1 || ( [ \"$LITIO_OSD\" != \"0\" ] && notify-send -t 1000 -i microphone-sensitivity-high-symbolic -h int:value:$v -h string:x-canonical-private-synchronous:litio-mic 'Mic Volume' \"$v%\" )"])
     elif sc == "system_lock": subprocess.Popen(["loginctl", "lock-session"])
     elif sc == "system_suspend": subprocess.Popen(["systemctl", "suspend"])
     elif sc in ("%", "percent"): subprocess.Popen(["xdotool", "key", "--clearmodifiers", "percent"])
