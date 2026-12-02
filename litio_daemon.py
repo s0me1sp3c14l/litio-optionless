@@ -76,8 +76,8 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if sc in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
         subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc])
     elif sc in ("bri_up", "bri_down"):
-        st = "+5%" if sc == "bri_up" else "-5%"
-        subprocess.Popen(["bash", "-c", f"brightnessctl set {st} >/dev/null 2>&1 || xdotool key --clearmodifiers {'XF86MonBrightnessUp' if sc == 'bri_up' else 'XF86MonBrightnessDown'}"])
+        st = "5%+" if sc == "bri_up" else "5%-"
+        subprocess.Popen(["bash", "-c", f"if brightnessctl set {st} >/dev/null 2>&1; then p=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d '%'); [ \"$LITIO_OSD\" != \"0\" ] && [ -n \"$p\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'display-brightness-symbolic'>, 'level': <int32 $p>}}\" >/dev/null 2>&1; else xdotool key --clearmodifiers {'XF86MonBrightnessUp' if sc == 'bri_up' else 'XF86MonBrightnessDown'}; fi"])
     elif sc in ("fine_vol_up", "fine_vol_down"):
         step_s = "+2%" if sc == "fine_vol_up" else "-2%"
         subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
