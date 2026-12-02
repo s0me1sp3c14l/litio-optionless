@@ -212,7 +212,11 @@ class MouseVisualWidget(QWidget):
         self.btns = {}
         for slot, (side, y, _, _, _) in self.slots.items():
             b = QPushButton(ACTION_LABELS[slot], self); b.setObjectName("HotspotBtn"); b.setFixedSize(b.sizeHint().width() + 24, 32); b.clicked.connect(lambda _, sl=slot: self.select_slot(sl)); self.btns[slot] = b
-    def set_model(self, m): self.model = m; self.update()
+    def set_model(self, m):
+        self.model = m
+        if "haptic_panel" in self.btns: self.btns["haptic_panel"].setVisible(m == "MX Master 4")
+        if m != "MX Master 4" and self.sel_slot == "haptic_panel": self.sel_slot = "gesture_click"
+        self.update()
     def select_slot(self, s):
         self.sel_slot = s
         for k, b in self.btns.items(): b.setProperty("selected", "true" if k == s else "false"); b.style().unpolish(b); b.style().polish(b)
@@ -226,6 +230,7 @@ class MouseVisualWidget(QWidget):
             if ds.width() > 0 and ds.height() > 0: sc = min(bw / ds.width(), bh / ds.height()); rw, rh = ds.width() * sc, ds.height() * sc; rx, ry = (w - rw) / 2.0, (h - rh) / 2.0; rnd.render(p, QRectF(rx, ry, rw, rh))
         ma = self.anchors.get(mk, {})
         for slot, (side, y, a_key, fx, fy) in self.slots.items():
+            if slot == "haptic_panel" and self.model != "MX Master 4": continue
             b = self.btns[slot]; b.move(12 if side == "left" else w - b.width() - 12, y); ax, ay = ma.get(a_key, [fx, fy])
             if slot == "thumb_down": ay = min(0.95, ay + 0.035)
             tx, ty = rx + ax * rw, ry + ay * rh; sx = b.x() + b.width() if side == "left" else b.x(); sy = b.y() + b.height() / 2.0
@@ -464,7 +469,9 @@ class LitioOptionlessWindow(QMainWindow):
             return
         if fresh != self.connected: self.connected = fresh; self._refresh_picker_cards(animate=False)
     def open_device(self, dev):
-        self.active_dev = dev; self.mouse_vis.set_model(dev["name"]); self.foot_dev_lbl.setText(dev["name"]); self.foot_pill.set_status(dev["conn"], dev["battery"])
+        self.active_dev = dev
+        if dev["name"] != "MX Master 4" and self.current_slot == "haptic_panel": self.current_slot = "gesture_click"
+        self.mouse_vis.set_model(dev["name"]); self.foot_dev_lbl.setText(dev["name"]); self.foot_pill.set_status(dev["conn"], dev["battery"])
         if hasattr(self, "mx4_box"): self.mx4_box.setVisible(dev["name"] == "MX Master 4" and self.current_slot == "haptic_panel")
         self.on_profile_changed(self.current_profile); self.root_stack.setCurrentIndex(1)
     def build_config_screen(self):
@@ -774,7 +781,7 @@ class LitioOptionlessWindow(QMainWindow):
         if hasattr(self, "mx4_box"): self.mx4_box.setVisible(self.active_dev.get("name") == "MX Master 4" and slot == "haptic_panel"); pd = self.config["profiles"].get(self.current_profile, {})
         self.shortcut_edit.setText(pd.get("buttons", {}).get(slot, "")); idx = self.preset_combo.findData(self.shortcut_edit.text().strip()); self.preset_combo.blockSignals(True); self.preset_combo.setCurrentIndex(idx if idx > 0 else 0); self.preset_combo.blockSignals(False); gd = pd.get("gestures", {}).get(slot, {})
         self.gest_values = {k: (gd.get(k, "") if isinstance(gd, dict) else "") for k in ("up", "down", "left", "right", "click")}
-        btns = pd.get("buttons", {}); self.ov_box.setText("\n".join([f"{ACTION_LABELS.get(k, k)}: {btns.get(k, 'none')}" for k in ["haptic_panel", "gesture_click", "back", "forward", "thumb_up", "thumb_down", "middle_click", "mode_shift"]]))
+        btns = pd.get("buttons", {}); self.ov_box.setText("\n".join([f"{ACTION_LABELS.get(k, k)}: {btns.get(k, 'none')}" for k in (["haptic_panel"] if self.active_dev.get("name") == "MX Master 4" else []) + ["gesture_click", "back", "forward", "thumb_up", "thumb_down", "middle_click", "mode_shift"]]))
     def save_current_slot(self):
         pd = self.config["profiles"][self.current_profile]
         if self.current_profile != "Global (Standard)": pd["wm_classes"] = [c.strip().lower() for c in self.wm_class_edit.text().split(",") if c.strip()]
