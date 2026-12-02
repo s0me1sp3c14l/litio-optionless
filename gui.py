@@ -257,15 +257,11 @@ def _run_color_proc(args, cb):
         out = bytes(p.readAllStandardOutput()).decode("utf-8", "ignore").strip()
         _DROP_PROCS.remove(p) if p in _DROP_PROCS else None; p.deleteLater()
         m = re.search(r"#([0-9A-Fa-f]{6,8})", out)
-        if m: cb("#" + m.group(1).upper()); return
-        nums = [float(x) for x in re.findall(r"[0-9.]+", out)]
-        if len(nums) >= 3:
-            r, g, b = int(nums[0]), int(nums[1]), int(nums[2]); a = int(round(nums[3]*255)) if len(nums)>=4 else 255
-            cb(f"#{r:02X}{g:02X}{b:02X}" + (f"{a:02X}" if a < 255 else ""))
+        if m: cb("#" + m.group(1).upper())
     p.finished.connect(_done); p.start(args[0], args[1:])
 
 def _pick_screen_color(cb, host=None):
-    code = "import time,re,subprocess;from Xlib import X,display,cursorfont;time.sleep(0.2);d=display.Display();r=d.screen().root;c=d.create_font_cursor(cursorfont.XC_crosshair);[r.grab_pointer(True,X.ButtonPressMask,X.GrabModeAsync,X.GrabModeAsync,X.NONE,c,X.CurrentTime)==X.GrabSuccess and None for _ in [1]];d.sync();ev=next(e for e in iter(d.next_event,None) if e.type==X.ButtonPress);r.ungrab_pointer(X.CurrentTime);d.sync();print(re.search(r\"#[0-9A-Fa-f]{6}\",subprocess.check_output([\"import\",\"-window\",\"root\",\"-crop\",f\"1x1+{ev.root_x}+{ev.root_y}\",\"txt:-\"],text=True)).group(0) if ev.detail==1 else \"\")"
+    code = "import time,gi;gi.require_version('Gdk','3.0');from gi.repository import Gdk;from Xlib import X,display,cursorfont;time.sleep(0.2);d=display.Display();r=d.screen().root;c=d.create_font_cursor(cursorfont.XC_crosshair);[r.grab_pointer(True,X.ButtonPressMask,X.GrabModeAsync,X.GrabModeAsync,X.NONE,c,X.CurrentTime)==X.GrabSuccess and None for _ in [1]];d.sync();ev=next(e for e in iter(d.next_event,None) if e.type==X.ButtonPress);r.ungrab_pointer(X.CurrentTime);d.sync();pb=Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),int(ev.root_x),int(ev.root_y),1,1) if ev.detail==1 else None;px=pb.get_pixels() if pb else None;print(f'#{px[0]:02X}{px[1]:02X}{px[2]:02X}' if px else '')"
     _run_color_proc(["/usr/bin/python3", "-c", code], cb)
 
 def _populate_action_combo(cb, items, is_bubble=False):
@@ -498,7 +494,8 @@ class LitioOptionlessWindow(QMainWindow):
                 b_c = QPushButton("🎨"); b_c.setFixedWidth(42); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
                 def _open_cd(e=ed, d=def_c):
                     ic = orbit_ring._parse_hex_rgba(e.text()) or d
-                    _run_color_proc(["zenity", "--color-selection", "--show-palette", "--title=LiTiO Farbauswahl", f"--color=rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255:.2f})"], e.setText)
+                    gc = "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('rgba(%d,%d,%d,%.3f)');dlg.set_rgba(c);res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{int(rc.red*255):02X}{int(rc.green*255):02X}{int(rc.blue*255):02X}{int(rc.alpha*255):02X}' if res==Gtk.ResponseType.OK else '')" % (ic.red(), ic.green(), ic.blue(), ic.alpha()/255.0)
+                    _run_color_proc(["/usr/bin/python3", "-c", gc], e.setText)
                 b_c.clicked.connect(_open_cd)
                 b_p = QPushButton("💧"); b_p.setFixedWidth(42); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
                 b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
