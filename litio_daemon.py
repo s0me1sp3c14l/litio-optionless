@@ -112,16 +112,13 @@ def _adjust_brightness_smooth(delta, show_osd):
 _OD_CACHE = {"max": 100, "ts": 0.0}
 def _get_max_vol():
     now = time.monotonic()
-    if now - _OD_CACHE["ts"] < 1.0: return _OD_CACHE["max"]
+    if now - _OD_CACHE["ts"] < 0.8: return _OD_CACHE["max"]
     mx = 100
-    try:
-        out = subprocess.check_output(["gsettings", "get", "org.cinnamon.desktop.sound", "maximum-volume"], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip()
-        digits = "".join(ch for ch in out if ch.isdigit())
-        if digits: mx = max(100, min(150, int(digits)))
-    except Exception:
+    for sch, key in (("org.cinnamon.desktop.sound", "allow-amplified-volume"), ("org.gnome.desktop.sound", "allow-volume-above-100-percent")):
         try:
-            out = subprocess.check_output(["gsettings", "get", "org.gnome.desktop.sound", "allow-volume-above-100-percent"], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip().lower()
-            if out == "true": mx = 150
+            out = subprocess.check_output(["gsettings", "get", sch, key], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip().lower()
+            if out == "true": mx = 150; break
+            if out == "false": mx = 100; break
         except Exception: pass
     _OD_CACHE["max"], _OD_CACHE["ts"] = mx, now
     return mx
