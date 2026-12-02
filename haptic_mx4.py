@@ -78,9 +78,7 @@ def process_smartshift_ipc(fd, slot):
     except Exception: return
     cmd = req.get("cmd", ""); print("[SS-IPC] recv:", req, flush=True)
     r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.15)
-    if not r_ss: return
-    _, _, _, _, idx_ss, *_ = r_ss
-    if not idx_ss: return
+    idx_ss = r_ss[4] if (r_ss and len(r_ss) >= 5 and r_ss[4]) else 17
     pct = int(_active_ss_cfg().get("torque", 75))
     if cmd == "lock":
         if _saved_ss_before_lock is None:
