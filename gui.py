@@ -267,7 +267,7 @@ def _populate_action_combo(cb, items):
     )) + (
         (tr("── Fenster & Desktop ──"), ("ctrl+alt+left", "ctrl+alt+right", "alt+tab", "alt+F10", "window_minimize", "Super_L")),
         (tr("── Bearbeiten ──"), ("ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z")),
-    ))
+    )
     used = set()
     for title, keys in cats:
         sub = tuple(k for k in keys if k in allowed)
