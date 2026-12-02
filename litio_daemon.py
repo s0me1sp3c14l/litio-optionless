@@ -62,11 +62,15 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
         if pressed:
             prev_slot = getattr(execute_action, "_orb_slot", "")
             if os.path.exists(pid_f):
-                try: os.kill(int(open(pid_f).read().strip()), signal.SIGTERM)
+                alive = False
+                try:
+                    opid = int(open(pid_f).read().strip())
+                    os.kill(opid, 0); alive = True
+                    os.kill(opid, signal.SIGTERM)
                 except Exception: pass
                 try: os.remove(pid_f)
                 except Exception: pass
-                if prev_slot == slot: execute_action._orb_slot = ""; return
+                if alive and prev_slot == slot: execute_action._orb_slot = ""; return
             execute_action._orb_t0 = time.monotonic(); execute_action._orb_slot = slot
             subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), slot], stderr=open("/tmp/litio_orbit.log", "w"))
         elif os.path.exists(pid_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:

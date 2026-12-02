@@ -288,13 +288,24 @@ class OrbitRingOverlay(QWidget):
         outer = QRegion(0, 0, 440, 440)
         inner = QRegion(128, 128, 184, 184, QRegion.RegionType.Ellipse)
         self.setMask(outer.subtracted(inner).united(QRegion(152, 188, 136, 64)))
+        self._born = time.monotonic()
+        def _on_ext_click(x, y, btn, pr):
+            if pr and time.monotonic() - self._born > 0.25:
+                dx_c, dy_c = x - (self.x() + 220), y - (self.y() + 220)
+                if not (92 <= math.hypot(dx_c, dy_c) <= 212):
+                    QTimer.singleShot(0, self.close)
+        self._m_lst = litio_daemon.mouse.Listener(on_click=_on_ext_click)
+        self._m_lst.daemon = True; self._m_lst.start()
 
     def _sync_ratchet(self, enable, sync_now=False):
         if getattr(self, "_ratchet_forced", False) == enable: return
         self._ratchet_forced = enable
         haptic_mx4.queue_smartshift_cmd("lock" if enable else "restore")
 
-    def closeEvent(self, ev): self._sync_ratchet(False); super().closeEvent(ev)
+    def closeEvent(self, ev):
+        try: self._m_lst.stop()
+        except Exception: pass
+        self._sync_ratchet(False); super().closeEvent(ev)
     def _update_hover(self, gx, gy):
         dx, dy = (gx - self.x()) - 220, (gy - self.y()) - 220
         dist = math.hypot(dx, dy)
