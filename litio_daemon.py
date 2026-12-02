@@ -114,14 +114,27 @@ def _get_max_vol():
     now = time.monotonic()
     if now - _OD_CACHE["ts"] < 1.0: return _OD_CACHE["max"]
     mx = 100
-    for sch in ("org.cinnamon.desktop.sound", "org.gnome.desktop.sound"):
+    try:
+        out = subprocess.check_output(["gsettings", "get", "org.cinnamon.desktop.sound", "maximum-volume"], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip()
+        digits = "".join(ch for ch in out if ch.isdigit())
+        if digits: mx = max(100, min(150, int(digits)))
+    except Exception:
         try:
-            out = subprocess.check_output(["gsettings", "get", sch, "allow-volume-above-100-percent"], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip().lower()
-            if out == "true": mx = 150; break
-            if out == "false": mx = 100; break
+            out = subprocess.check_output(["gsettings", "get", "org.gnome.desktop.sound", "allow-volume-above-100-percent"], stderr=subprocess.DEVNULL, timeout=0.2).decode().strip().lower()
+            if out == "true": mx = 150
         except Exception: pass
     _OD_CACHE["max"], _OD_CACHE["ts"] = mx, now
     return mx
+
+def _adjust_mic_smooth(delta, show_osd):
+    try:
+        out = subprocess.check_output(["pactl", "get-source-volume", "@DEFAULT_SOURCE@"], stderr=subprocess.DEVNULL, timeout=0.25).decode()
+        cur = next((int(tok[:-1]) for tok in out.split() if tok.endswith("%") and tok[:-1].isdigit()), 50)
+    except Exception: cur = 50
+    nxt = max(0, min(100, cur + delta))
+    subprocess.Popen(["pactl", "set-source-volume", "@DEFAULT_SOURCE@", f"{nxt}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if show_osd:
+        subprocess.Popen(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.ShowOSD", f"{{'icon': <'microphone-sensitivity-high-symbolic'>, 'level': <int32 {nxt}>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 _VOL_LOCK = threading.Lock()
 _VOL_STATE = {"val": None, "ts": 0.0, "pending": 0, "busy": False, "osd": True}
@@ -231,8 +244,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     elif sc == "mic_mute":
         subprocess.Popen(["bash", "-c", "pactl set-source-mute @DEFAULT_SOURCE@ toggle; m=$(pactl get-source-mute @DEFAULT_SOURCE@ | awk '{print $2}'); [ \"$m\" = yes ] && ic=microphone-sensitivity-muted-symbolic || ic=microphone-sensitivity-high-symbolic; true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{'icon': <'$ic'>}\" >/dev/null 2>&1 || notify-send -t 1200 -i $ic -h string:x-canonical-private-synchronous:litio-mic 'Microphone' \"$m\""])
     elif sc in ("mic_vol_up", "mic_vol_down"):
-        st = "+5%" if sc == "mic_vol_up" else "-5%"
-        subprocess.Popen(["bash", "-c", f"pactl set-source-volume @DEFAULT_SOURCE@ {st}; v=$(pactl get-source-volume @DEFAULT_SOURCE@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ ${v:-0} -gt 100 ] && pactl set-source-volume @DEFAULT_SOURCE@ 100% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'microphone-sensitivity-high-symbolic'>, 'level': <int32 $ov>}}\" >/dev/null 2>&1 || ( [ \"$LITIO_OSD\" != \"0\" ] && notify-send -t 1000 -i microphone-sensitivity-high-symbolic -h int:value:$v -h string:x-canonical-private-synchronous:litio-mic 'Mic Volume' \"$v%\" )"])
+        _adjust_mic_smooth(4 if sc == "mic_vol_up" else -4, show_osd)
     elif sc == "system_lock": subprocess.Popen(["loginctl", "lock-session"])
     elif sc == "system_suspend": subprocess.Popen(["systemctl", "suspend"])
     elif sc in ("%", "percent"): subprocess.Popen(["xdotool", "key", "--clearmodifiers", "percent"])
