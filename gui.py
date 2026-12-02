@@ -420,7 +420,7 @@ class LitioOptionlessWindow(QMainWindow):
     def open_orbit_overlay(self):
         import orbit_ring, copy
         ov = QFrame(self); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("background-color: rgba(12, 10, 18, 220);")
-        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(760, 505); card.move((self.width() - 760) // 2, (self.height() - 505) // 2)
+        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(880, 610); card.move((self.width() - 880) // 2, (self.height() - 610) // 2)
         cl = QVBoxLayout(card); cl.setContentsMargins(24, 20, 24, 20); cl.setSpacing(14)
         top_o = QHBoxLayout(); slot_k = self.current_slot
         hdr = QLabel(f"{tr('Orbit-Ring')} — {ACTION_LABELS.get(slot_k, slot_k)}:"); hdr.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC; background: transparent;"); top_o.addWidget(hdr)
@@ -486,7 +486,7 @@ class LitioOptionlessWindow(QMainWindow):
         chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config.get("orbit_show_labels", True))
         chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config.get("orbit_show_osd", True))
         chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(self.config.get("orbit_sys_color", False))
-        ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addStretch()
+        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Farbe (HEX / Alpha):")); hl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); hex_ed = QLineEdit(self.config.get("orbit_custom_color", "")); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(140); hr.addWidget(hl); hr.addWidget(hex_ed); hr.addStretch(); ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addLayout(hr); ctrl.addStretch()
         def _fill_presets(pn):
             pre.blockSignals(True); pre.clear()
             plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
@@ -499,8 +499,8 @@ class LitioOptionlessWindow(QMainWindow):
             ie.setText(slots[i].get("icon", "•")); le.setText(slots[i].get("label", "")); ae.setText(slots[i].get("action", ""))
             idx = pre.findData(slots[i].get("action", "")); pre.blockSignals(True); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
             ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False); _upd_tip(slots[i].get("action", ""), slots[i])
-        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked(), chk_col.isChecked()); body.addWidget(pad)
-        chk_col.toggled.connect(lambda v: (setattr(pad, "use_sys_color", v), pad.update()))
+        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked(), chk_col.isChecked(), hex_ed.text().strip()); body.addWidget(pad)
+        chk_col.toggled.connect(lambda v: (setattr(pad, "use_sys_color", v), pad.update())); hex_ed.textChanged.connect(lambda v: (setattr(pad, "custom_color", v.strip()), pad.update()))
         chk_lbl.toggled.connect(lambda v: (setattr(pad, "show_labels", v), pad.update()))
         ie.textChanged.connect(lambda v: (slots[pad.sel].update({"icon": v}), pad.update()))
         le.textChanged.connect(lambda v: (slots[pad.sel].update({"label": v}), pad.update()))
@@ -527,7 +527,7 @@ class LitioOptionlessWindow(QMainWindow):
             trg = self.config if pn == "Global (Standard)" else self.config["profiles"][pn]
             trg.setdefault("orbit_rings", {})[slot_k] = slots
             trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip()
-            self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked(); self.config["orbit_sys_color"] = chk_col.isChecked()
+            self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked(); self.config["orbit_sys_color"] = chk_col.isChecked(); self.config["orbit_custom_color"] = hex_ed.text().strip()
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton(tr("Orbit speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton(tr("Abbrechen")); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)
