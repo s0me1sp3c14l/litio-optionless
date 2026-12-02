@@ -252,25 +252,17 @@ GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gestur
 
 _ACTIVE_DROPPER = None
 def _pick_screen_color(cb, host=None):
-    def _go():
-        global _ACTIVE_DROPPER
-        scr = QApplication.primaryScreen(); pm = scr.grabWindow(0); img = pm.toImage()
-        d = QWidget(); d.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-        d.setGeometry(scr.geometry()); d.setCursor(Qt.CursorShape.CrossCursor); d.setMouseTracking(True); _ACTIVE_DROPPER = d
-        def _done(val=None):
+    global _ACTIVE_DROPPER
+    class _Grabber(QWidget):
+        def mousePressEvent(self, e):
             global _ACTIVE_DROPPER
-            _ACTIVE_DROPPER = None; d.close(); d.deleteLater()
-            if host: host.show(); host.raise_(); host.activateWindow()
-            if val: cb(val)
-        def _pe(e):
-            p = QPainter(d); p.drawPixmap(0, 0, pm); mp = d.mapFromGlobal(QCursor.pos())
-            if 0 <= mp.x() < img.width() and 0 <= mp.y() < img.height():
-                c = img.pixelColor(mp.x(), mp.y()); p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(QBrush(c)); p.drawEllipse(mp.x()+16, mp.y()+16, 26, 26)
-        def _mp(e): _done(img.pixelColor(int(e.position().x()), int(e.position().y())).name(QColor.NameFormat.HexRgb).upper() if e.button()==Qt.MouseButton.LeftButton else None)
-        d.paintEvent = _pe; d.mouseMoveEvent = lambda e: d.update(); d.mousePressEvent = _mp; d.keyPressEvent = lambda e: _done() if e.key()==Qt.Key.Key_Escape else None
-        d.show(); d.raise_(); d.activateWindow()
-    if host: host.hide()
-    QTimer.singleShot(140, _go)
+            QApplication.restoreOverrideCursor(); self.releaseMouse(); _ACTIVE_DROPPER = None; self.deleteLater()
+            if e.button() == Qt.MouseButton.LeftButton:
+                gp = e.globalPosition().toPoint()
+                pm = QApplication.primaryScreen().grabWindow(0, gp.x(), gp.y(), 1, 1)
+                cb(pm.toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper())
+    g = _Grabber(); g.setGeometry(-10, -10, 1, 1); g.show(); g.grabMouse()
+    QApplication.setOverrideCursor(Qt.CursorShape.CrossCursor); _ACTIVE_DROPPER = g
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
