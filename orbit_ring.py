@@ -189,7 +189,7 @@ class OrbitVisualPad(QWidget):
             rad = math.radians(i * 45 - 90)
             if math.hypot(ev.position().x()-(175+math.cos(rad)*115), ev.position().y()-(175+math.sin(rad)*115)) <= 40: self.sel = i; self.refresh_gauge(); self.on_pick(i); self.update(); break
     def paintEvent(self, ev):
-        p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); th = _orbit_theme(getattr(self, "use_sys_color", False), getattr(self, "custom_color", ""))
+        p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); th = _orbit_theme(getattr(self, "use_sys_color", False), getattr(self, "custom_color", "")); asc = th["bub_act"].alpha() / 255.0
         ring = QPainterPath(); ring.addEllipse(QPointF(175,175),148,148); hole = QPainterPath(); hole.addEllipse(QPointF(175,175),82,82)
         p.setPen(QPen(th["ring_pen"], 1.5)); p.setBrush(QBrush(QColor(18,15,25,int(218*max(0.35,asc))))); p.drawPath(ring.subtracted(hole))
         g = getattr(self, "_gauge", None)
