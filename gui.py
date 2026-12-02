@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QComboBox, QLineEdit, QCheckBox, QCheckBox, QMessageBox, QFrame, QStackedWidget, QListWidget,
     QSystemTrayIcon, QMenu, QInputDialog, QGraphicsOpacityEffect, QSlider, QCheckBox, QFileDialog
 )
-from PyQt6.QtCore import QObject, pyqtSignal, Qt, pyqtSignal, QPointF, QRect, QRectF, QByteArray, QTimer, QPropertyAnimation, QVariantAnimation, QEasingCurve
+from PyQt6.QtCore import QProcess, QObject, pyqtSignal, Qt, pyqtSignal, QPointF, QRect, QRectF, QByteArray, QTimer, QPropertyAnimation, QVariantAnimation, QEasingCurve
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QPen, QBrush
 from PyQt6.QtSvg import QSvgRenderer
 from litio_daemon import ensure_config
@@ -250,32 +250,23 @@ SLOT_SHORTCUTS = (
 )
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
-class _DropSig(QObject):
-    picked = pyqtSignal(str)
-_DROP_SIG = None
+_DROP_PROCS = []
+def _run_color_proc(args, cb):
+    p = QProcess(); _DROP_PROCS.append(p)
+    def _done():
+        out = bytes(p.readAllStandardOutput()).decode("utf-8", "ignore").strip()
+        _DROP_PROCS.remove(p) if p in _DROP_PROCS else None; p.deleteLater()
+        m = re.search(r"#([0-9A-Fa-f]{6,8})", out)
+        if m: cb("#" + m.group(1).upper()); return
+        nums = [float(x) for x in re.findall(r"[0-9.]+", out)]
+        if len(nums) >= 3:
+            r, g, b = int(nums[0]), int(nums[1]), int(nums[2]); a = int(round(nums[3]*255)) if len(nums)>=4 else 255
+            cb(f"#{r:02X}{g:02X}{b:02X}" + (f"{a:02X}" if a < 255 else ""))
+    p.finished.connect(_done); p.start(args[0], args[1:])
+
 def _pick_screen_color(cb, host=None):
-    global _DROP_SIG
-    sig = _DropSig(); sig.picked.connect(cb); _DROP_SIG = sig
-    def _run():
-        time.sleep(0.25)
-        from Xlib import X, display, cursorfont
-        d = display.Display(); root = d.screen().root
-        cur = d.create_font_cursor(cursorfont.XC_crosshair)
-        for _ in range(30):
-            if root.grab_pointer(True, X.ButtonPressMask, X.GrabModeAsync, X.GrabModeAsync, X.NONE, cur, X.CurrentTime) == X.GrabSuccess: break
-            time.sleep(0.05)
-        d.sync()
-        while True:
-            ev = d.next_event()
-            if ev.type == X.ButtonPress: break
-        root.ungrab_pointer(X.CurrentTime); d.sync()
-        if ev.detail == 1:
-            x, y = int(ev.root_x), int(ev.root_y)
-            out = subprocess.check_output(["import", "-window", "root", "-crop", f"1x1+{x}+{y}", "txt:-"], text=True, stderr=subprocess.DEVNULL)
-            m = re.search(r"#([0-9A-Fa-f]{6})", out)
-            if m: sig.picked.emit("#" + m.group(1).upper())
-        d.close()
-    threading.Thread(target=_run, daemon=True).start()
+    code = "import time,re,subprocess;from Xlib import X,display,cursorfont;time.sleep(0.2);d=display.Display();r=d.screen().root;c=d.create_font_cursor(cursorfont.XC_crosshair);[r.grab_pointer(True,X.ButtonPressMask,X.GrabModeAsync,X.GrabModeAsync,X.NONE,c,X.CurrentTime)==X.GrabSuccess and None for _ in [1]];d.sync();ev=next(e for e in iter(d.next_event,None) if e.type==X.ButtonPress);r.ungrab_pointer(X.CurrentTime);d.sync();print(re.search(r\"#[0-9A-Fa-f]{6}\",subprocess.check_output([\"import\",\"-window\",\"root\",\"-crop\",f\"1x1+{ev.root_x}+{ev.root_y}\",\"txt:-\"],text=True)).group(0) if ev.detail==1 else \"\")"
+    _run_color_proc([sys.executable, "-c", code], cb)
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
@@ -507,14 +498,7 @@ class LitioOptionlessWindow(QMainWindow):
                 b_c = QPushButton("🎨"); b_c.setFixedWidth(42); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
                 def _open_cd(e=ed, d=def_c):
                     ic = orbit_ring._parse_hex_rgba(e.text()) or d
-                    def _z():
-                        out = subprocess.check_output(["zenity", "--color-selection", "--show-palette", f"--color=rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255:.2f})"], text=True, stderr=subprocess.DEVNULL).strip()
-                        nums = [float(x) for x in re.findall(r"[0-9.]+", out)]
-                        if len(nums) >= 3:
-                            r, g, b = int(nums[0]), int(nums[1]), int(nums[2]); a = int(round(nums[3]*255)) if len(nums)>=4 else 255
-                            hx = f"#{r:02X}{g:02X}{b:02X}" + (f"{a:02X}" if a < 255 else "")
-                            QTimer.singleShot(0, lambda: e.setText(hx))
-                    threading.Thread(target=_z, daemon=True).start()
+                    _run_color_proc(["zenity", "--color-selection", "--show-palette", f"--color=rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255:.2f})"], e.setText)
                 b_c.clicked.connect(_open_cd)
                 b_p = QPushButton("💧"); b_p.setFixedWidth(42); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
                 b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
