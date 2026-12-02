@@ -4,7 +4,7 @@ import haptic_mx4
 import i18n
 from i18n import tr
 import sys, os, re, json, datetime, subprocess, xml.etree.ElementTree as ET
-from PyQt6.QtWidgets import (QGraphicsOpacityEffect, 
+from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
     QPushButton, QComboBox, QLineEdit, QCheckBox, QCheckBox, QMessageBox, QFrame, QStackedWidget, QListWidget,
     QSystemTrayIcon, QMenu, QInputDialog, QGraphicsOpacityEffect, QSlider, QCheckBox, QFileDialog
@@ -129,16 +129,14 @@ class DevicePickerCard(QWidget):
         self.anim = QVariantAnimation(self); self.anim.setDuration(180); self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.anim.valueChanged.connect(lambda v: (setattr(self, "_scale", float(v)), self.update()))
         vl = QVBoxLayout(self); vl.setContentsMargins(12, 218, 12, 10); vl.setSpacing(4); vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title = alias if alias else dev_info["name"]
-        lbl = QLabel(title); lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #F3F0F8; background: transparent;"); lbl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(lbl)
+        lbl = QLabel(alias if alias else dev_info["name"]); lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #F3F0F8; background: transparent;"); lbl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(lbl)
         sub_t = dev_info.get("tag", "") if not alias else f"{dev_info['name']} · {dev_info.get('conn', '')}"
         if sub_t:
             tl = QLabel(sub_t); tl.setStyleSheet("font-size: 11px; font-weight: 600; color: #C084FC; background: transparent;"); tl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(tl)
         row = QHBoxLayout(); row.addStretch(); row.addWidget(DeviceStatusPill(dev_info["conn"], dev_info["battery"])); row.addStretch(); vl.addLayout(row)
     def set_focus_factor(self, f):
         f = max(0.0, min(1.0, float(f)))
-        if abs(f - self._focus) > 0.005:
-            self._focus = f; self.op_fx.setOpacity(0.25 + 0.75 * f); self.update()
+        if abs(f - self._focus) > 0.005: self._focus = f; self.op_fx.setOpacity(0.25 + 0.75 * f); self.update()
     def enterEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.07); self.anim.start()
     def leaveEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.0); self.anim.start()
     def mousePressEvent(self, e):
@@ -174,60 +172,41 @@ class ShortcutRecorderEdit(QLineEdit):
             if e.key() == Qt.Key.Key_Right: self._shift_carousel(1); return
             if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 devs = self._all_picker_devices()
-                if devs:
-                    idx = max(0, min(len(devs) - 1, int(round(self.scroll_target))))
-                    self.open_device(devs[idx]); return
+                if devs: self.open_device(devs[max(0, min(len(devs)-1, int(round(self.scroll_target))))]); return
         super().keyPressEvent(e)
-
     def _shift_carousel(self, delta):
         tot = len(self._all_picker_devices())
         if tot <= 0: return
-        self.scroll_target = float(max(0, min(tot - 1, int(round(self.scroll_target)) + delta)))
-        self.carousel_offset = int(self.scroll_target)
+        self.scroll_target = float(max(0, min(tot - 1, int(round(self.scroll_target)) + delta))); self.carousel_offset = int(self.scroll_target)
         if not self._car_tm.isActive(): self._car_tm.start(16)
-
     def _tick_carousel(self):
-        diff = self.scroll_target - self.scroll_pos
-        self.scroll_vel = self.scroll_vel * 0.72 + diff * 0.24
-        self.scroll_pos += self.scroll_vel
-        if abs(diff) < 0.002 and abs(self.scroll_vel) < 0.002:
-            self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0; self._car_tm.stop()
+        diff = self.scroll_target - self.scroll_pos; self.scroll_vel = self.scroll_vel * 0.72 + diff * 0.24; self.scroll_pos += self.scroll_vel
+        if abs(diff) < 0.002 and abs(self.scroll_vel) < 0.002: self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0; self._car_tm.stop()
         self._layout_carousel_cards()
 
     def _refresh_picker_cards(self, animate=True):
-        devs = self._all_picker_devices(); total = len(devs)
-        valid_uids = {d.get("uid", d["name"]) for d in devs}
+        devs = self._all_picker_devices(); total = len(devs); valid_uids = {d.get("uid", d["name"]) for d in devs}
         for uid in list(self.card_widgets.keys()):
             if uid not in valid_uids: w = self.card_widgets.pop(uid); w.hide(); w.deleteLater()
         aliases = self.config.get("device_aliases", {})
         for dev in devs:
             uid = dev.get("uid", dev["name"])
-            if uid not in self.card_widgets:
-                self.card_widgets[uid] = DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device)
-        max_i = max(0, total - 1)
-        self.scroll_target = float(max(0, min(max_i, int(round(self.scroll_target if total != 1 else 0)))))
-        if not animate:
-            self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0
-        elif not self._car_tm.isActive():
-            self._car_tm.start(16)
+            if uid not in self.card_widgets: self.card_widgets[uid] = DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device)
+        self.scroll_target = float(max(0, min(max(0, total - 1), int(round(self.scroll_target if total != 1 else 0)))))
+        if not animate: self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0
+        elif not self._car_tm.isActive(): self._car_tm.start(16)
         self._layout_carousel_cards()
-
     def _layout_carousel_cards(self):
-        devs = self._all_picker_devices(); total = len(devs)
-        t_idx = int(round(self.scroll_target)) if total else 0
+        devs = self._all_picker_devices(); total = len(devs); t_idx = int(round(self.scroll_target)) if total else 0
         self.btn_prev.setVisible(total > 1 and t_idx > 0); self.btn_next.setVisible(total > 1 and t_idx < total - 1)
         cw, step, cx = 260, 292, self.carousel_stage.width() / 2.0
         for idx, dev in enumerate(devs):
-            uid = dev.get("uid", dev["name"]); card = self.card_widgets.get(uid)
+            card = self.card_widgets.get(dev.get("uid", dev["name"]))
             if not card: continue
             dist = idx - self.scroll_pos
-            if abs(dist) > 2.15:
-                if card.isVisible(): card.hide()
-                continue
+            if abs(dist) > 2.15: card.hide(); continue
             if not card.isVisible(): card.show()
-            tx = int(round(cx + dist * step - cw / 2.0))
-            ty = int(round(20 + min(14.0, abs(dist) * 8.0)))
-            card.move(tx, ty)
+            card.move(int(round(cx + dist * step - cw / 2.0)), int(round(20 + min(14.0, abs(dist) * 8.0))))
             card.set_focus_factor(max(0.0, 1.0 - abs(dist) * 0.58))
             if abs(dist) < 0.35: card.raise_()
         self.btn_prev.raise_(); self.btn_next.raise_()
