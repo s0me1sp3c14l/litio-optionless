@@ -559,6 +559,13 @@ def get_active_orbit_slots(cfg, slot=""):
     return g_sl, g_ca, _resolve_icon(wm, True)
 
 if __name__ == "__main__":
+    import fcntl
+    _lk_fd = open("/tmp/litio_orbit.lock", "w")
+    try: fcntl.flock(_lk_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        slot_arg = next((a for a in sys.argv[1:] if a != "--daemon"), "")
+        if slot_arg: open("/tmp/litio_orbit.cmd", "w").write(slot_arg)
+        sys.exit(0)
     open(PID_FILE, "w").write(str(os.getpid()))
     app = QApplication(sys.argv); app.setQuitOnLastWindowClosed(False)
     CMD_F = "/tmp/litio_orbit.cmd"
