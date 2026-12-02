@@ -75,9 +75,9 @@ def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
     global _cur_wheel_mode
     _cur_wheel_mode = mode
     ad = 255 if (mode == 2 and (thr == 0 or thr >= 50)) else (max(1, min(50, int(thr))) if mode == 2 else 18)
-    tq = max(10, min(75, round(10 + (pct / 100.0) * 65))) if mode == 2 else 14
-    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, 18, tq]), wait=0.15)
-    print("[SS-IPC] 0x2111:", (mode, ad, 18, tq), "->", list(r1) if r1 else None, flush=True)
+    tq = max(10, min(100, int(pct))) if mode == 2 else 14
+    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, tq]), wait=0.15)
+    print("[SS-IPC] 0x2111:", (mode, ad, tq), "->", list(r1) if r1 else None, flush=True)
 
 def process_smartshift_ipc(fd, slot):
     global _saved_ss_before_lock, _cur_wheel_mode
