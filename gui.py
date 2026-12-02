@@ -262,8 +262,16 @@ def _pick_screen_color(cb, host=None):
                 global _ACTIVE_DROPPER
                 QApplication.restoreOverrideCursor(); _ACTIVE_DROPPER = None
                 if btn == _pm.Button.left:
-                    pm = QApplication.primaryScreen().grabWindow(0, int(x), int(y), 1, 1)
-                    cb(pm.toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper())
+                    ix, iy = int(x), int(y); hex_c = ""
+                    try:
+                        out = subprocess.check_output(["import", "-window", "root", "-crop", f"1x1+{ix}+{iy}", "txt:-"], text=True, stderr=subprocess.DEVNULL)
+                        m = re.search(r"#([0-9A-Fa-f]{6})", out)
+                        if m: hex_c = "#" + m.group(1).upper()
+                    except Exception: pass
+                    if not hex_c:
+                        pm = QApplication.primaryScreen().grabWindow(0, ix, iy, 1, 1)
+                        hex_c = pm.toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper()
+                    cb(hex_c)
             QTimer.singleShot(0, _fin); return False
         lst = _pm.Listener(on_click=_on_clk); lst.start(); _ACTIVE_DROPPER = lst
     QTimer.singleShot(180, _arm)
@@ -495,9 +503,9 @@ class LitioOptionlessWindow(QMainWindow):
                 lb = QLabel(tr(title)); lb.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(lb)
                 rw = QHBoxLayout(); ed = QLineEdit(it.get(key, "")); ed.setPlaceholderText(ph); ed.setMaxLength(9); rw.addWidget(ed, 1)
                 ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
-                b_c = QPushButton("🎨"); b_c.setFixedWidth(36); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
-                b_c.clicked.connect(lambda _, e=ed, d=def_c: (c := QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel), e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper()) if c.isValid() else None))
-                b_p = QPushButton("💧"); b_p.setFixedWidth(36); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
+                b_c = QPushButton("🎨"); b_c.setFixedWidth(42); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
+                b_c.clicked.connect(lambda _, e=ed, d=def_c: (c := QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel | QColorDialog.ColorDialogOption.DontUseNativeDialog), e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper()) if c.isValid() else None))
+                b_p = QPushButton("💧"); b_p.setFixedWidth(42); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
                 b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
                 rw.addWidget(b_c); rw.addWidget(b_p); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
