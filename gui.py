@@ -25,7 +25,13 @@ ANCHORS_FILE = os.path.join(APP_DIR, "callout_anchors.json")
 MODEL_ORDER = ["MX Master", "MX Master 2S", "MX Master 3", "MX Master 3S", "MX Master 4"]
 ACTION_LABELS = {"gesture_click": tr("Daumen-Gestentaste"), "back": tr("Zurück-Taste"), "forward": tr("Vorwärts-Taste"), "thumb_up": tr("Daumenrad Hoch"), "thumb_down": tr("Daumenrad Runter"), "middle_click": tr("Scrollrad-Klick"), "mode_shift": tr("Modus-Taste"), "haptic_panel": tr("Haptik-Panel")}
 PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln"), "ctrl+alt+left"), (tr("Desktop rechts wechseln"), "ctrl+alt+right"), (tr("Helligkeit hoch"), "XF86MonBrightnessUp"), (tr("Helligkeit runter"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
-SUB_PRESET_SHORTCUTS = [(tr("Helligkeit (Rad)"), "XF86MonBrightnessUp") if p[1] == "XF86MonBrightnessUp" else p for p in PRESET_SHORTCUTS if p[1] not in ("gesture_mode", "orbit_ring", "XF86MonBrightnessDown", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "hscroll_left", "hscroll_right", "none")]
+BUBBLE_SPECIAL_LABELS = {
+    "sys_sound": tr("Audio"),
+    "mic_mute": tr("Mikrofon"),
+    "XF86MonBrightnessUp": tr("Bildschirmhelligkeit"),
+    "power_profile_cycle": tr("Energieprofil umschalten"),
+}
+SUB_PRESET_SHORTCUTS = [(BUBBLE_SPECIAL_LABELS[p[1]], p[1]) if p[1] in BUBBLE_SPECIAL_LABELS else p for p in PRESET_SHORTCUTS if p[1] not in ("gesture_mode", "orbit_ring", "XF86MonBrightnessDown", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "hscroll_left", "hscroll_right", "none")]
 
 STYLESHEET = """
 QMainWindow, QToolTip { background-color: #231E30; color: #F4F0FA; border: 1px solid #9333EA; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
@@ -249,13 +255,19 @@ def _populate_action_combo(cb, items):
     lbl_map = {v: l for l, v in items if v}
     allowed = set(lbl_map.keys())
     cb.addItem(tr("Benutzerdefiniert..."), "")
-    cats = (
+    is_bubble = (items is SUB_PRESET_SHORTCUTS)
+    cats = ((
+        (tr("── LiTiO Spezial ──"), ("sys_sound", "mic_mute", "XF86MonBrightnessUp", "power_profile_cycle")),
+        (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
+        (tr("── System & Einstellungen ──"), ("sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
+    ) if is_bubble else (
         (tr("── Allgemein & Spezial ──"), ("gesture_mode", "orbit_ring", "smartshift_toggle", "hscroll_left", "hscroll_right", "none")),
         (tr("── Audio & Medien ──"), ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext", "mic_mute")),
         (tr("── System & Einstellungen ──"), ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "power_profile_cycle", "sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
+    )) + (
         (tr("── Fenster & Desktop ──"), ("ctrl+alt+left", "ctrl+alt+right", "alt+tab", "alt+F10", "window_minimize", "Super_L")),
         (tr("── Bearbeiten ──"), ("ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z")),
-    )
+    ))
     used = set()
     for title, keys in cats:
         sub = tuple(k for k in keys if k in allowed)
