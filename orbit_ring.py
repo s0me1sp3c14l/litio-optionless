@@ -414,7 +414,17 @@ class OrbitRingOverlay(QWidget):
         threading.Thread(target=_poll, daemon=True).start()
 
     def wheelEvent(self, ev):
-        up = ev.angleDelta().y() > 0
+        dy = ev.angleDelta().y()
+        if dy == 0: return
+        acc = getattr(self, "_w_acc", 0)
+        if (acc > 0 and dy < 0) or (acc < 0 and dy > 0): acc = 0
+        acc += dy
+        if abs(acc) < 120: self._w_acc = acc; return
+        self._w_acc = max(-120, min(120, acc - (120 if acc > 0 else -120)))
+        now_w = time.monotonic()
+        if now_w - getattr(self, "_w_rate_t", 0.0) < 0.032: return
+        self._w_rate_t = now_w
+        up = dy > 0
         if 0 <= self.hovered < len(self.slots):
             cname, sp = get_bubble_wheel_class(self.slots[self.hovered].get("action", ""))
             if sp:
@@ -438,8 +448,15 @@ class OrbitRingOverlay(QWidget):
                             if nxt != cur: litio_daemon.subprocess.run(["powerprofilesctl", "set", nxt], stderr=litio_daemon.subprocess.DEVNULL)
                             if osd: litio_daemon.subprocess.Popen(["notify-send", "-t", "1200", "-h", "string:x-canonical-private-synchronous:litio-pwr", "Power Profile", nxt])
                     threading.Thread(target=_step_pwr, daemon=True).start(); return
-                litio_daemon.execute_action(sp["up"] if up else sp["down"], 3, True, show_osd=self.show_osd)
-                QTimer.singleShot(sp.get("delay", 80), self._refresh_gauge)
+                act_w = sp["up"] if up else sp["down"]
+                litio_daemon.execute_action(act_w, 3, True, show_osd=self.show_osd)
+                if act_w in ("bri_up", "bri_down"):
+                    cur_g = self._gauge[1] if (getattr(self, "_gauge", None) and self._gauge[0] == "bri") else (litio_daemon._BRI_STATE.get("val") or 50)
+                    nxt_g = max(0, min(100, int(cur_g) + (2 if act_w == "bri_up" else -2)))
+                    self._gauge = ("bri", nxt_g)
+                    self.update()
+                else:
+                    QTimer.singleShot(sp.get("delay", 80), self._refresh_gauge)
             return
         if getattr(self, "_c_held", False) and self.center_act:
             if self.center_act == "Control_L":

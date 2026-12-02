@@ -93,9 +93,12 @@ def _adjust_brightness_smooth(delta, show_osd):
         _BRI_STATE["busy"] = True
     def _worker():
         while True:
-            time.sleep(0.025)
+            time.sleep(0.04)
             with _BRI_LOCK:
-                d = _BRI_STATE["pending"]; _BRI_STATE["pending"] = 0; osd = _BRI_STATE["osd"]
+                raw_d = _BRI_STATE["pending"]
+                d = max(-4, min(4, raw_d))
+                _BRI_STATE["pending"] = max(-10, min(10, raw_d - d))
+                osd = _BRI_STATE["osd"]
                 if d == 0: _BRI_STATE["busy"] = False; return
                 now = time.monotonic()
                 if _BRI_STATE["val"] is None or now - _BRI_STATE["ts"] > 1.2:
