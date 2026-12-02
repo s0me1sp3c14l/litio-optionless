@@ -53,6 +53,59 @@ def send_combo(sc):
         try: KB.release(keyboard.Key.shift_l); KB.release(keyboard.Key.shift_r)
         except Exception: pass
 
+_BRI_LOCK = threading.Lock()
+_BRI_STATE = {"val": None, "ts": 0.0, "pending": 0, "busy": False, "osd": True}
+
+def _read_sys_brightness():
+    for dest, path in (("org.cinnamon.SettingsDaemon.Power", "/org/cinnamon/SettingsDaemon/Power"), ("org.gnome.SettingsDaemon.Power", "/org/gnome/SettingsDaemon/Power")):
+        try:
+            out = subprocess.check_output(["gdbus", "call", "--session", "--dest", dest, "--object-path", path, "--method", f"{dest}.Screen.GetPercentage"], stderr=subprocess.DEVNULL, timeout=0.3).decode()
+            digits = "".join(ch for ch in out.split(" ", 1)[-1] if ch.isdigit())
+            if digits: return max(0, min(100, int(digits)))
+        except Exception: pass
+    try:
+        c = int(subprocess.check_output(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightness"], stderr=subprocess.DEVNULL, timeout=0.3))
+        m = int(subprocess.check_output(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightnessMax"], stderr=subprocess.DEVNULL, timeout=0.3))
+        if m > 0: return max(0, min(100, round(c * 100 / m)))
+    except Exception: pass
+    try:
+        out = subprocess.check_output(["brightnessctl", "-m"], stderr=subprocess.DEVNULL, timeout=0.3).decode()
+        return max(0, min(100, int(out.split(",")[3].rstrip("%"))))
+    except Exception: return None
+
+def _write_sys_brightness(pct, show_osd):
+    for dest, path in (("org.cinnamon.SettingsDaemon.Power", "/org/cinnamon/SettingsDaemon/Power"), ("org.gnome.SettingsDaemon.Power", "/org/gnome/SettingsDaemon/Power")):
+        if subprocess.call(["gdbus", "call", "--session", "--dest", dest, "--object-path", path, "--method", f"{dest}.Screen.SetPercentage", f"uint32 {pct}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+            if show_osd and "cinnamon" in dest:
+                subprocess.Popen(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.ShowOSD", f"{{'icon': <'display-brightness-symbolic'>, 'level': <int32 {pct}>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+    try:
+        m = int(subprocess.check_output(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightnessMax"], stderr=subprocess.DEVNULL, timeout=0.3))
+        m_name = "setBrightness" if show_osd else "setBrightnessSilent"
+        if subprocess.call(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", m_name, str(round(m * pct / 100))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0: return
+    except Exception: pass
+    subprocess.call(["brightnessctl", "set", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def _adjust_brightness_smooth(delta, show_osd):
+    with _BRI_LOCK:
+        _BRI_STATE["pending"] += delta; _BRI_STATE["osd"] = show_osd
+        if _BRI_STATE["busy"]: return
+        _BRI_STATE["busy"] = True
+    def _worker():
+        while True:
+            time.sleep(0.025)
+            with _BRI_LOCK:
+                d = _BRI_STATE["pending"]; _BRI_STATE["pending"] = 0; osd = _BRI_STATE["osd"]
+                if d == 0: _BRI_STATE["busy"] = False; return
+                now = time.monotonic()
+                if _BRI_STATE["val"] is None or now - _BRI_STATE["ts"] > 1.2:
+                    cur = _read_sys_brightness()
+                    _BRI_STATE["val"] = cur if cur is not None else 50
+                nxt = max(0, min(100, _BRI_STATE["val"] + d))
+                _BRI_STATE["val"] = nxt; _BRI_STATE["ts"] = now
+            _write_sys_brightness(nxt, osd)
+    threading.Thread(target=_worker, daemon=True).start()
+
 def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if not sc or sc in ("none", "gesture_mode"): return
     if sc == "smartshift_toggle" and pressed:
@@ -81,24 +134,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if sc in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
         subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc])
     elif sc in ("bri_up", "bri_down"):
-        d_pct = 5 if sc == "bri_up" else -5
-        st_b = "5%+" if sc == "bri_up" else "5%-"
-        xk = "XF86MonBrightnessUp" if sc == "bri_up" else "XF86MonBrightnessDown"
-        cmd_bri = (
-            f"if gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.GetPercentage >/tmp/.litio_b 2>/dev/null; then "
-            f"c=$(cut -d' ' -f2 /tmp/.litio_b | tr -dc '0-9'); n=$((c + ({d_pct}))); [ $n -lt 0 ] && n=0; [ $n -gt 100 ] && n=100; "
-            f"gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.SetPercentage \"uint32 $n\" >/dev/null 2>&1; "
-            f"[ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'display-brightness-symbolic'>, 'level': <int32 $n>}}\" >/dev/null 2>&1; "
-            f"elif gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.GetPercentage >/tmp/.litio_b 2>/dev/null; then "
-            f"c=$(cut -d' ' -f2 /tmp/.litio_b | tr -dc '0-9'); n=$((c + ({d_pct}))); [ $n -lt 0 ] && n=0; [ $n -gt 100 ] && n=100; "
-            f"gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.SetPercentage \"uint32 $n\" >/dev/null 2>&1; "
-            f"elif qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl brightness >/tmp/.litio_b 2>/dev/null; then "
-            f"c=$(cat /tmp/.litio_b); m=$(qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl brightnessMax); n=$((c + m * ({d_pct}) / 100)); [ $n -lt 0 ] && n=0; [ $n -gt $m ] && n=$m; "
-            f"if [ \"$LITIO_OSD\" != \"0\" ]; then qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl setBrightness $n >/dev/null 2>&1; else qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl setBrightnessSilent $n >/dev/null 2>&1; fi; "
-            f"elif brightnessctl set {st_b} >/dev/null 2>&1; then :; "
-            f"else xdotool key --clearmodifiers {xk}; fi"
-        )
-        subprocess.Popen(["bash", "-c", cmd_bri])
+        _adjust_brightness_smooth(2 if sc == "bri_up" else -2, show_osd)
     elif sc in ("fine_vol_up", "fine_vol_down"):
         step_s = "+2%" if sc == "fine_vol_up" else "-2%"
         subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
