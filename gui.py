@@ -472,7 +472,10 @@ class LitioOptionlessWindow(QMainWindow):
         self.active_dev = dev
         if dev["name"] != "MX Master 4" and self.current_slot == "haptic_panel": self.current_slot = "gesture_click"
         self.mouse_vis.set_model(dev["name"]); self.foot_dev_lbl.setText(dev["name"]); self.foot_pill.set_status(dev["conn"], dev["battery"])
-        if hasattr(self, "mx4_box"): self.mx4_box.setVisible(dev["name"] == "MX Master 4" and self.current_slot == "haptic_panel")
+        is_mx4 = (dev["name"] == "MX Master 4")
+        if hasattr(self, "tab_btns") and len(self.tab_btns) > 1: self.tab_btns[1].setVisible(is_mx4)
+        if not is_mx4 and hasattr(self, "stack") and self.stack.currentIndex() == 1: self.switch_tab(0)
+        if hasattr(self, "mx4_box"): self.mx4_box.setVisible(is_mx4 and self.current_slot == "haptic_panel")
         self.on_profile_changed(self.current_profile); self.root_stack.setCurrentIndex(1)
     def build_config_screen(self):
         w = QWidget(); ml = QVBoxLayout(w); ml.setContentsMargins(0, 0, 0, 0); ml.setSpacing(0)
