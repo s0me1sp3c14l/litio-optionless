@@ -58,24 +58,21 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if sc == "smartshift_toggle" and pressed:
         haptic_mx4.queue_smartshift_cmd("toggle"); return
     if sc == "orbit_ring":
-        pid_f = "/tmp/litio_orbit.pid"
-        if pressed:
-            prev_slot = getattr(execute_action, "_orb_slot", "")
-            if os.path.exists(pid_f):
-                alive = False
-                try:
-                    opid = int(open(pid_f).read().strip())
-                    os.kill(opid, 0); alive = True
-                    os.kill(opid, signal.SIGTERM)
-                except Exception: pass
-                try: os.remove(pid_f)
-                except Exception: pass
-                if alive and prev_slot == slot: execute_action._orb_slot = ""; return
-            execute_action._orb_t0 = time.monotonic(); execute_action._orb_slot = slot
-            subprocess.Popen([sys.executable, "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), slot], close_fds=True, stderr=open("/tmp/litio_orbit.log", "w"))
-        elif os.path.exists(pid_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
-            try: os.kill(int(open(pid_f).read().strip()), signal.SIGUSR1)
+        pid_f, cmd_f, vis_f = "/tmp/litio_orbit.pid", "/tmp/litio_orbit.cmd", "/tmp/litio_orbit.vis"
+        alive = False
+        if os.path.exists(pid_f):
+            try: os.kill(int(open(pid_f).read().strip()), 0); alive = True
             except Exception: pass
+        if not alive:
+            subprocess.Popen([sys.executable, "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), "--daemon"], close_fds=True, stderr=open("/tmp/litio_orbit.log", "w"))
+        if pressed:
+            prev_slot = open(vis_f).read().strip() if os.path.exists(vis_f) else ""
+            if os.path.exists(vis_f) and prev_slot == (slot or "default"):
+                open(cmd_f, "w").write("__HIDE__"); return
+            execute_action._orb_t0 = time.monotonic()
+            open(cmd_f, "w").write(slot or "default")
+        elif os.path.exists(vis_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
+            open(cmd_f, "w").write("__TRIGGER__")
         return
     if sc in HOLD_MAP:
         KB.press(HOLD_MAP[sc]) if pressed else KB.release(HOLD_MAP[sc]); return
