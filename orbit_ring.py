@@ -167,7 +167,7 @@ class SpecialBubblePreview(QWidget):
         is_pwr = act in ("power_profile_cycle", "sys_power")
         c = QColor("#22C55E") if is_pwr else (_special_bubble_glow(act, None, self.item.get("glow_color", "")) or QColor("#A855F7"))
         p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, 232))); p.drawRoundedRect(4, 4, 187, 187, 18, 18)
-        cx, cy, gr, deg = 14.0, 144.0, 88.0, 52.0
+        cx, cy, gr, deg = 40.0, 148.0, 92.0, 50.0
         arc_r = QRectF(cx - gr, cy - gr, gr * 2, gr * 2); p.setBrush(Qt.BrushStyle.NoBrush)
         for col_i, w_i in ((QColor(c.red(),c.green(),c.blue(),80), 32), (c.darker(220), 24), (c, 17), (c.lighter(165), 4)):
             p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(arc_r, int(deg*16), -54*16)
@@ -179,7 +179,7 @@ class SpecialBubblePreview(QWidget):
         p.setPen(QPen(QColor(gc.red(), gc.green(), gc.blue(), 150), 5.0)); p.drawEllipse(QPointF(bx, by), rb, rb)
         p.setPen(QPen(gc, 2.6)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx, by), rb, rb)
         draw_orbit_icon(p, QRectF(bx-rb, by-rb, rb*2, rb*2), self.item.get("icon", "vec:volume"), QColor("#FFFFFF"), 21)
-        p.setFont(QFont("Sans", 14, QFont.Weight.Bold)); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(12, 126, 74, 32), Qt.AlignmentFlag.AlignCenter, "75%")
+        p.setFont(QFont("Sans", 14, QFont.Weight.Bold)); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(28, 128, 74, 32), Qt.AlignmentFlag.AlignCenter, "75%")
 
 class OrbitVisualPad(QWidget):
     def __init__(self, slots, on_pick, show_labels=True, use_sys_color=False, custom_color=""):

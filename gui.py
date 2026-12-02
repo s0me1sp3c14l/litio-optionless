@@ -250,31 +250,18 @@ SLOT_SHORTCUTS = (
 )
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
-_ACTIVE_DROPPER = None
 def _pick_screen_color(cb, host=None):
-    def _arm():
-        global _ACTIVE_DROPPER
-        from pynput import mouse as _pm
-        QApplication.setOverrideCursor(Qt.CursorShape.CrossCursor)
-        def _on_clk(x, y, btn, pr):
-            if not pr: return
-            def _fin():
-                global _ACTIVE_DROPPER
-                QApplication.restoreOverrideCursor(); _ACTIVE_DROPPER = None
-                if btn == _pm.Button.left:
-                    ix, iy = int(x), int(y); hex_c = ""
-                    try:
-                        out = subprocess.check_output(["import", "-window", "root", "-crop", f"1x1+{ix}+{iy}", "txt:-"], text=True, stderr=subprocess.DEVNULL)
-                        m = re.search(r"#([0-9A-Fa-f]{6})", out)
-                        if m: hex_c = "#" + m.group(1).upper()
-                    except Exception: pass
-                    if not hex_c:
-                        pm = QApplication.primaryScreen().grabWindow(0, ix, iy, 1, 1)
-                        hex_c = pm.toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper()
-                    cb(hex_c)
-            QTimer.singleShot(0, _fin); return False
-        lst = _pm.Listener(on_click=_on_clk); lst.start(); _ACTIVE_DROPPER = lst
-    QTimer.singleShot(180, _arm)
+    def _run():
+        from Xlib import X, display, cursorfont
+        d = display.Display(); root = d.screen().root
+        cur = d.create_font_cursor(cursorfont.XC_crosshair)
+        root.grab_pointer(True, X.ButtonPressMask, X.GrabModeAsync, X.GrabModeAsync, X.NONE, cur, X.CurrentTime)
+        d.sync(); ev = d.next_event()
+        root.ungrab_pointer(X.CurrentTime); d.sync()
+        if ev.type == X.ButtonPress and ev.detail == 1:
+            x, y = int(ev.root_x), int(ev.root_y)
+            QTimer.singleShot(0, lambda: cb(QApplication.primaryScreen().grabWindow(0, x, y, 1, 1).toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper()))
+    threading.Thread(target=_run, daemon=True).start()
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
