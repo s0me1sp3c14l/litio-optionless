@@ -14,7 +14,15 @@ def _open_mx4():
         if os.path.exists(u) and os.path.exists(r):
             ut = open(u).read().upper()
             if "C548" in ut and b'\x06\x00\xff\x09\x02' in open(r, 'rb').read():
-                return os.open(p, os.O_RDWR | os.O_NONBLOCK), 0x01
+                fd = os.open(p, os.O_RDWR | os.O_NONBLOCK)
+                for sl in range(1, 7):
+                    os.write(fd, bytes([0x11, sl, 0x00, 0x0A, 0x19, 0xB0]) + bytes(14))
+                    if select.select([fd], [], [], 0.05)[0]:
+                        d = os.read(fd, 64)
+                        if len(d) >= 5 and d.startswith(bytes([0x11, sl, 0x00])) and d[4] != 0:
+                            print("[MX4] Gefunden auf Bolt Slot", sl, flush=True)
+                            return fd, sl
+                os.close(fd)
             if "0000046D:0000B042" in ut:
                 return os.open(p, os.O_RDWR | os.O_NONBLOCK), 0xFF
     return None, None
