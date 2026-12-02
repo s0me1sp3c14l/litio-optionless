@@ -88,10 +88,11 @@ def process_smartshift_ipc(fd, slot):
     r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.15)
     idx_ss = r_ss[4] if (r_ss and len(r_ss) >= 5 and r_ss[4]) else 17
     pct = int(_active_ss_cfg().get("torque", 75))
-    if cmd == "lock":
+    if cmd in ("lock", "freespin"):
         if _saved_ss_before_lock is None:
             _saved_ss_before_lock = (_cur_wheel_mode, _active_ss_cfg().get("threshold", 15), 18)
-        _apply_mx4_wheel(fd, slot, idx_ss, 0, 2, 50, 100)
+        if cmd == "lock": _apply_mx4_wheel(fd, slot, idx_ss, 0, 2, 255, 85)
+        else: _apply_mx4_wheel(fd, slot, idx_ss, 0, 1, 18, 14)
     elif cmd == "restore":
         m, t1, _ = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 18)
         _saved_ss_before_lock = None

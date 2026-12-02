@@ -358,7 +358,11 @@ class OrbitRingOverlay(QWidget):
                 if idx == -1 and not self._c_held: litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
                 elif idx >= 0 and self._c_held: litio_daemon.execute_action(self.center_act, 3, False); self._c_held = False
             _, sp = get_bubble_wheel_class(next(itertools.islice(self.slots, idx, idx + 1), {}).get("action", "") if idx >= 0 else "")
-            self._sync_ratchet(bool(sp and sp.get("ratchet")))
+            wm_req = "restore"
+        if sp:
+            it = self.slots[self.hovered]
+            wm_req = it.get("wheel_mode") or ("lock" if sp.get("ratchet") else "freespin")
+        self._sync_ratchet(wm_req)
             self._refresh_gauge()
             if idx >= 0: threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
             self.update()
@@ -1135,4 +1139,11 @@ APP_ORBIT_PRESETS = {
         ("Pfad Differenz (Strg+-)", "Ctrl+minus"),
         ("Rückgängig (Strg+Z)", "Ctrl+z"),
     ]
-}
+}    def _sync_ratchet(self, mode_req):
+        if isinstance(mode_req, bool): mode_req = "lock" if mode_req else "restore"
+        if mode_req in ("native", False, None): mode_req = "restore"
+        cur = getattr(self, "_ratchet_mode", "restore")
+        if cur == mode_req: return
+        self._ratchet_mode = mode_req
+        haptic_mx4.queue_smartshift_cmd(mode_req)
+

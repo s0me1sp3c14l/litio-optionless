@@ -460,7 +460,19 @@ class LitioOptionlessWindow(QMainWindow):
         ce.setText(init_c); ce_cb.currentIndexChanged.connect(lambda i: ce.setText(ce_cb.itemData(i)) if i > 0 else None)
         crow.addWidget(ce_cb); crow.addWidget(ce); ctrl.addLayout(crow)
         tip_lbl = QLabel(""); tip_lbl.setWordWrap(True); tip_lbl.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); ctrl.addWidget(tip_lbl)
-        def _upd_tip(act_s):
+        wm_row = QHBoxLayout(); wm_lbl = QLabel(tr("Mausrad bei Hover:")); wm_lbl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;")
+        wm_cb = QComboBox()
+        for wl, wv in [(tr("Freilauf (schnelles Durchziehen)"), "freespin"), (tr("Raste (präzise Schritte)"), "ratchet"), (tr("Nativ (unverändert)"), "native")]:
+            wm_cb.addItem(wl, wv)
+        wm_row.addWidget(wm_lbl); wm_row.addWidget(wm_cb, 1); ctrl.addLayout(wm_row)
+        def _upd_tip(act_s, cur_slot=None):
+            sp_info = orbit_ring.get_bubble_wheel_class(act_s)[1]
+            is_sp = bool(sp_info)
+            wm_lbl.setVisible(is_sp); wm_cb.setVisible(is_sp)
+            if is_sp:
+                d_wm = (cur_slot or {}).get("wheel_mode") or ("ratchet" if sp_info.get("ratchet") else "freespin")
+                wi = wm_cb.findData(d_wm)
+                wm_cb.blockSignals(True); wm_cb.setCurrentIndex(wi if wi >= 0 else 0); wm_cb.blockSignals(False)
             if act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live."))
             elif act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
@@ -470,7 +482,7 @@ class LitioOptionlessWindow(QMainWindow):
             elif act_s in ("power_profile_cycle", "sys_power"):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
             else: tip_lbl.setText("")
-        _upd_tip(init_act)
+        _upd_tip(init_act, next(iter(slots)))
         chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config.get("orbit_show_labels", True))
         chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config.get("orbit_show_osd", True))
         chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(self.config.get("orbit_sys_color", False))
@@ -486,13 +498,14 @@ class LitioOptionlessWindow(QMainWindow):
             ie.blockSignals(True); le.blockSignals(True); ae.blockSignals(True)
             ie.setText(slots[i].get("icon", "•")); le.setText(slots[i].get("label", "")); ae.setText(slots[i].get("action", ""))
             idx = pre.findData(slots[i].get("action", "")); pre.blockSignals(True); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
-            ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False); _upd_tip(slots[i].get("action", ""))
+            ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False); _upd_tip(slots[i].get("action", ""), slots[i])
         pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked(), chk_col.isChecked()); body.addWidget(pad)
         chk_col.toggled.connect(lambda v: (setattr(pad, "use_sys_color", v), pad.update()))
         chk_lbl.toggled.connect(lambda v: (setattr(pad, "show_labels", v), pad.update()))
         ie.textChanged.connect(lambda v: (slots[pad.sel].update({"icon": v}), pad.update()))
         le.textChanged.connect(lambda v: (slots[pad.sel].update({"label": v}), pad.update()))
-        ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v), pad.refresh_gauge()))
+        ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v, slots[pad.sel]), pad.refresh_gauge()))
+        wm_cb.currentIndexChanged.connect(lambda i: slots[pad.sel].update({"wheel_mode": wm_cb.itemData(i)}))
         pre.currentIndexChanged.connect(lambda i: ae.setText(pre.itemData(i)) if i > 0 else None)
         body.addLayout(ctrl, 1); cl.addLayout(body)
         br = QHBoxLayout(); br.addStretch()
