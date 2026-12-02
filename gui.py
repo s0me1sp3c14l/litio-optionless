@@ -31,7 +31,7 @@ BUBBLE_SPECIAL_LABELS = {
     "sys_display": tr("Bildschirmhelligkeit"),
     "power_profile_cycle": tr("Energieprofil umschalten"),
 }
-SUB_PRESET_SHORTCUTS = [(BUBBLE_SPECIAL_LABELS[p[1]], p[1]) if p[1] in BUBBLE_SPECIAL_LABELS else p for p in PRESET_SHORTCUTS if p[1] not in ("gesture_mode", "orbit_ring", "XF86MonBrightnessUp", "XF86MonBrightnessDown", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "hscroll_left", "hscroll_right", "none")]
+SUB_PRESET_SHORTCUTS = [(BUBBLE_SPECIAL_LABELS[p[1]], p[1]) if p[1] in BUBBLE_SPECIAL_LABELS else p for p in PRESET_SHORTCUTS if p[1] not in ("gesture_mode", "orbit_ring", "smartshift_toggle", "XF86MonBrightnessUp", "XF86MonBrightnessDown", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "hscroll_left", "hscroll_right", "none")]
 
 STYLESHEET = """
 QMainWindow, QToolTip { background-color: #231E30; color: #F4F0FA; border: 1px solid #9333EA; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
