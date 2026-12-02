@@ -250,12 +250,11 @@ SLOT_SHORTCUTS = (
 )
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
-def _populate_action_combo(cb, items):
+def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
     lbl_map = {v: l for l, v in items if v}
     allowed = set(lbl_map.keys())
     cb.addItem(tr("Benutzerdefiniert..."), "")
-    is_bubble = (items is SUB_PRESET_SHORTCUTS)
     cats = ((
         (tr("── LiTiO Spezial ──"), ("sys_sound", "mic_mute", "XF86MonBrightnessUp", "power_profile_cycle")),
         (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
@@ -450,7 +449,7 @@ class LitioOptionlessWindow(QMainWindow):
         r_top.addWidget(ie); r_top.addWidget(le); ctrl.addLayout(r_top)
         ic_cb.setToolTip(tr("Passendes Symbol aus der Liste wählen")); ie.setToolTip(tr("Eigenes Emoji oder Zeichen eingeben")); le.setToolTip(tr("Beschriftung der Bubble im Orbit-Ring"))
         pre = QComboBox(); pre.setToolTip(tr("Vordefinierte Aktion auswählen"))
-        _populate_action_combo(pre, SUB_PRESET_SHORTCUTS)
+        _populate_action_combo(pre, SUB_PRESET_SHORTCUTS, is_bubble=True)
         ctrl.addWidget(pre); ae = ShortcutRecorderEdit(); ae.setToolTip(tr("Klicken und Tastenkombination drücken oder Befehl eingeben"))
         init_act = next(iter(slots)).get("action", ""); ae.setText(init_act)
         ctrl.addWidget(ae)
@@ -479,7 +478,7 @@ class LitioOptionlessWindow(QMainWindow):
         def _fill_presets(pn):
             pre.blockSignals(True); pre.clear()
             plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
-            _populate_action_combo(pre, [(tr(l), s) for l, s in plist])
+            _populate_action_combo(pre, [(tr(l), s) for l, s in plist], is_bubble=True)
             idx = pre.findData(ae.text()); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
         _fill_presets(op_cb.currentText())
         def _pick(i):
