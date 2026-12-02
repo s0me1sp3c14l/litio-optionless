@@ -169,7 +169,7 @@ class SpecialBubblePreview(QWidget):
         for col_i, w_i in ((QColor(c.red(),c.green(),c.blue(),80), 30), (c.darker(220), 23), (c, 16), (c.lighter(165), 4)):
             p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(arc_r, 85*16, -78*16)
         bx, by, rb = 112.0, 82.0, 42.0
-        rg = QRadialGradient(QPointF(bx, by), rb); b0 = QColor(th["bub_act"])
+        rg = QRadialGradient(QPointF(bx, by), rb); b0 = _parse_hex_rgba(self.item.get("fill_color", "")) or QColor(th["bub_act"])
         rg.setColorAt(0.0, QColor(b0.red(), b0.green(), b0.blue(), 244)); rg.setColorAt(0.65, QColor(b0.red(), b0.green(), b0.blue(), 206)); rg.setColorAt(1.0, QColor(b0.red(), b0.green(), b0.blue(), 138))
         p.setPen(QPen(QColor(c.red(), c.green(), c.blue(), 75), 9.5)); p.drawEllipse(QPointF(bx, by), rb, rb)
         p.setPen(QPen(QColor(c.red(), c.green(), c.blue(), 150), 5.0)); p.drawEllipse(QPointF(bx, by), rb, rb)
@@ -220,7 +220,7 @@ class OrbitVisualPad(QWidget):
         b_pos = []
         for i, item in enumerate(self.slots[:8]):
             rad = math.radians(i*45-90); bx, by = 175+math.cos(rad)*115, 175+math.sin(rad)*115; act = (i==self.sel); rb = 40 if act else 36; b_pos.append((bx,by,rb,act,item))
-            bc = QColor(th["bub_act"] if act else QColor("#221C30")); rg = QRadialGradient(QPointF(bx,by),rb); c1,c2,c3 = QColor(bc),QColor(bc),QColor(bc); c1.setAlpha(int((244 if act else 226)*asc)); c2.setAlpha(int((206 if act else 182)*asc)); c3.setAlpha(int((138 if act else 115)*asc)); rg.setColorAt(0.0,c1); rg.setColorAt(0.65,c2); rg.setColorAt(1.0,c3); sp = _special_bubble_glow(item.get("action",""), g, item.get("glow_color","")) if act else None; p.setBrush(Qt.BrushStyle.NoBrush); (p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),68),8.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),142),4.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(sp,2.4))) if sp else p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"],2.4 if act else 1.5)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx,by),rb,rb)
+            bc = (_parse_hex_rgba(item.get("fill_color", "")) or QColor(th["bub_act"])) if act else QColor("#221C30"); rg = QRadialGradient(QPointF(bx,by),rb); c1,c2,c3 = QColor(bc),QColor(bc),QColor(bc); c1.setAlpha(int((244 if act else 226)*asc)); c2.setAlpha(int((206 if act else 182)*asc)); c3.setAlpha(int((138 if act else 115)*asc)); rg.setColorAt(0.0,c1); rg.setColorAt(0.65,c2); rg.setColorAt(1.0,c3); sp = _special_bubble_glow(item.get("action",""), g, item.get("glow_color","")) if act else None; p.setBrush(Qt.BrushStyle.NoBrush); (p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),68),8.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(QColor(sp.red(),sp.green(),sp.blue(),142),4.5)), p.drawEllipse(QPointF(bx,by),rb,rb), p.setPen(QPen(sp,2.4))) if sp else p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"],2.4 if act else 1.5)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx,by),rb,rb)
             draw_orbit_icon(p, QRectF(bx-rb,by-rb,rb*2,rb*2), item.get("icon","•"), QColor("#FFFFFF") if act else th["lbl_act"], 17 if act else 15)
         if g:
             fnt = QFont("Sans",11 if len(g_txt)>5 else 20,QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt); p.setPen(QColor("#0B0812"))
@@ -585,7 +585,7 @@ class OrbitRingOverlay(QWidget):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 145, 220 + math.sin(rad) * 145; act = (i == self.hovered)
             rb = 50 if act else 45; b_pos.append((bx, by, rb, act, item))
-            base_c = QColor(th["bub_act"] if act else QColor("#221C30"))
+            base_c = (_parse_hex_rgba(item.get("fill_color", "")) or QColor(th["bub_act"])) if act else QColor("#221C30")
             rg = QRadialGradient(QPointF(bx, by), rb)
             c_in, c_mid, c_out = QColor(base_c), QColor(base_c), QColor(base_c)
             c_in.setAlpha(int((244 if act else 226)*asc)); c_mid.setAlpha(int((206 if act else 182)*asc)); c_out.setAlpha(int((138 if act else 115)*asc))

@@ -250,6 +250,18 @@ SLOT_SHORTCUTS = (
 )
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
+def _pick_screen_color(cb):
+    scr = QApplication.primaryScreen(); pm = scr.grabWindow(0); img = pm.toImage()
+    ov = QWidget(); ov.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
+    ov.setGeometry(scr.geometry()); ov.setCursor(Qt.CursorShape.CrossCursor)
+    def _pe(e): p = QPainter(ov); p.drawPixmap(0, 0, pm)
+    def _mp(e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            c = img.pixelColor(int(e.position().x()), int(e.position().y()))
+            ov.deleteLater(); cb(c.name(QColor.NameFormat.HexRgb).upper())
+        else: ov.deleteLater()
+    ov.paintEvent = _pe; ov.mousePressEvent = _mp; ov.show(); ov.raise_(); ov.activateWindow()
+
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
     lbl_map = {v: l for l, v in items if v}
@@ -465,23 +477,26 @@ class LitioOptionlessWindow(QMainWindow):
         for wl, wv in [(tr("Freilauf (schnelles Durchziehen)"), "freespin"), (tr("Raste (präzise Schritte)"), "ratchet"), (tr("Nativ (unverändert)"), "native")]:
             wm_cb.addItem(wl, wv)
         wm_row.addWidget(wm_lbl); wm_row.addWidget(wm_cb, 1); ctrl.addLayout(wm_row)
-        sp_col_btn = QPushButton(tr("🎨 Spezialfarbe...")); sp_col_btn.setObjectName("SecondaryBtn"); wm_row.addWidget(sp_col_btn)
+        sp_col_btn = QPushButton(tr("🎨 Farbgebung...")); sp_col_btn.setObjectName("SecondaryBtn"); wm_row.addWidget(sp_col_btn)
         def _open_sp_color():
             it = slots[pad.sel]; sub = QFrame(ov); sub.setGeometry(0, 0, ov.width(), ov.height()); sub.setStyleSheet("background-color: rgba(10, 8, 16, 210);")
-            sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(480, 275); sc.move((ov.width()-480)//2, (ov.height()-275)//2)
+            sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(560, 320); sc.move((ov.width()-560)//2, (ov.height()-320)//2)
             sl_v = QVBoxLayout(sc); sl_v.setContentsMargins(20, 16, 20, 16); sl_v.setSpacing(12)
-            st = QLabel(tr("Spezialbubble & Balkenfarbe")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
+            st = QLabel(tr("Farbgebung: Spezialbubble & Balken")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
             sb_h = QHBoxLayout(); sb_h.setSpacing(18); prv = orbit_ring.SpecialBubblePreview(it, hex_ed.text().strip()); sb_h.addWidget(prv)
-            sr = QVBoxLayout(); sr.setSpacing(10); sl_i = QLabel(tr("HEX-Farbcode (#RRGGBB):")); sl_i.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(sl_i)
-            s_ed = QLineEdit(it.get("glow_color", "")); s_ed.setPlaceholderText("#A855F7"); s_ed.setMaxLength(9); sr.addWidget(s_ed)
-            def _upd_sc(val): it["glow_color"] = val.strip(); prv.update(); pad.update()
-            s_ed.textChanged.connect(_upd_sc)
-            def _pick_dlg():
-                init_c = orbit_ring._parse_hex_rgba(s_ed.text()) or orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")
-                c = QColorDialog.getColor(init_c, sc, tr("Farbe & Pipette wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel)
-                if c.isValid(): s_ed.setText(c.name(QColor.NameFormat.HexArgb if c.alpha() < 255 else QColor.NameFormat.HexRgb).upper())
-            pk_b = QPushButton(tr("💧 Farbwähler & Pipette")); pk_b.setObjectName("AccentBtn"); pk_b.clicked.connect(_pick_dlg); sr.addWidget(pk_b)
-            rs_b = QPushButton(tr("Standardfarbe nutzen")); rs_b.setObjectName("SecondaryBtn"); rs_b.clicked.connect(lambda: s_ed.setText("")); sr.addWidget(rs_b); sr.addStretch()
+            sr = QVBoxLayout(); sr.setSpacing(8)
+            def _mk_row(title, key, ph, def_c):
+                lb = QLabel(tr(title)); lb.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(lb)
+                rw = QHBoxLayout(); ed = QLineEdit(it.get(key, "")); ed.setPlaceholderText(ph); ed.setMaxLength(9); rw.addWidget(ed, 1)
+                ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
+                b_c = QPushButton("🎨"); b_c.setFixedWidth(36); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
+                b_c.clicked.connect(lambda _, e=ed, d=def_c: (c := QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel), e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper()) if c.isValid() else None))
+                b_p = QPushButton("💧"); b_p.setFixedWidth(36); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
+                b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText))
+                rw.addWidget(b_c); rw.addWidget(b_p); sr.addLayout(rw); return ed
+            ed_g = _mk_row("Balken & Glow-Outline (#RRGGBB):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7"))
+            ed_f = _mk_row("Bubble-Füllung / Hintergrund (#RRGGBBAA):", "fill_color", "#9333EA", QColor("#9333EA"))
+            rs_b = QPushButton(tr("Standardfarben nutzen")); rs_b.setObjectName("SecondaryBtn"); rs_b.clicked.connect(lambda: (ed_g.setText(""), ed_f.setText(""))); sr.addWidget(rs_b); sr.addStretch()
             sb_h.addLayout(sr, 1); sl_v.addLayout(sb_h)
             ok_b = QPushButton(tr("Fertig")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(sub.deleteLater); sl_v.addWidget(ok_b, 0, Qt.AlignmentFlag.AlignRight); sub.show()
         sp_col_btn.clicked.connect(_open_sp_color)
