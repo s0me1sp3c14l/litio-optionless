@@ -76,8 +76,24 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if sc in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
         subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc])
     elif sc in ("bri_up", "bri_down"):
-        st = "5%+" if sc == "bri_up" else "5%-"
-        subprocess.Popen(["bash", "-c", f"if brightnessctl set {st} >/dev/null 2>&1; then p=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d '%'); [ \"$LITIO_OSD\" != \"0\" ] && [ -n \"$p\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'display-brightness-symbolic'>, 'level': <int32 $p>}}\" >/dev/null 2>&1; else xdotool key --clearmodifiers {'XF86MonBrightnessUp' if sc == 'bri_up' else 'XF86MonBrightnessDown'}; fi"])
+        d_pct = 5 if sc == "bri_up" else -5
+        st_b = "5%+" if sc == "bri_up" else "5%-"
+        xk = "XF86MonBrightnessUp" if sc == "bri_up" else "XF86MonBrightnessDown"
+        cmd_bri = (
+            f"if gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.GetPercentage >/tmp/.litio_b 2>/dev/null; then "
+            f"c=$(grep -oE '[0-9]+' /tmp/.litio_b | head -n1); n=$((c + ({d_pct}))); [ $n -lt 0 ] && n=0; [ $n -gt 100 ] && n=100; "
+            f"gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.SetPercentage uint32:$n >/dev/null 2>&1; "
+            f"[ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'display-brightness-symbolic'>, 'level': <int32 $n>}}\" >/dev/null 2>&1; "
+            f"elif gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.GetPercentage >/tmp/.litio_b 2>/dev/null; then "
+            f"c=$(grep -oE '[0-9]+' /tmp/.litio_b | head -n1); n=$((c + ({d_pct}))); [ $n -lt 0 ] && n=0; [ $n -gt 100 ] && n=100; "
+            f"gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.SetPercentage uint32:$n >/dev/null 2>&1; "
+            f"elif qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl brightness >/tmp/.litio_b 2>/dev/null; then "
+            f"c=$(cat /tmp/.litio_b); m=$(qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl brightnessMax); n=$((c + m * ({d_pct}) / 100)); [ $n -lt 0 ] && n=0; [ $n -gt $m ] && n=$m; "
+            f"if [ \"$LITIO_OSD\" != \"0\" ]; then qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl setBrightness $n >/dev/null 2>&1; else qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl setBrightnessSilent $n >/dev/null 2>&1; fi; "
+            f"elif brightnessctl set {st_b} >/dev/null 2>&1; then :; "
+            f"else xdotool key --clearmodifiers {xk}; fi"
+        )
+        subprocess.Popen(["bash", "-c", cmd_bri])
     elif sc in ("fine_vol_up", "fine_vol_down"):
         step_s = "+2%" if sc == "fine_vol_up" else "-2%"
         subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
