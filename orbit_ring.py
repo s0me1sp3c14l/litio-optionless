@@ -3,7 +3,7 @@ import itertools
 import os, sys, json, math, signal, threading
 from PyQt6.QtWidgets import QApplication, QWidget
 from PyQt6.QtCore import Qt, QPointF, QRectF, QTimer
-from PyQt6.QtGui import QPainter, QRegion, QIcon, QColor, QPen, QBrush, QFont, QCursor, QPainterPath
+from PyQt6.QtGui import QPainter, QRegion, QIcon, QColor, QPen, QBrush, QFont, QCursor, QPainterPath, QRadialGradient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import haptic_mx4, litio_daemon, i18n
@@ -281,6 +281,22 @@ WHEEL_BUBBLE_CLASSES = {
     "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
 }
 
+def _special_bubble_glow(act_s, gauge_state=None):
+    if act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
+        if gauge_state and gauge_state[0] == "vol" and gauge_state[1] > 100:
+            return QColor("#FF1EAD")
+        return QColor("#A855F7")
+    if act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
+        return QColor("#0EA5E9")
+    if act_s in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
+        return QColor("#EAB308")
+    if act_s in ("power_profile_cycle", "sys_power"):
+        if gauge_state and gauge_state[0] == "pwr":
+            v = gauge_state[1]
+            return QColor("#22C55E") if v <= 40 else (QColor("#EAB308") if v < 90 else QColor("#EF4444"))
+        return QColor("#22C55E")
+    return None
+
 def get_bubble_wheel_class(act):
     for cname, spec in WHEEL_BUBBLE_CLASSES.items():
         if act in spec["actions"]: return cname, spec
@@ -536,8 +552,22 @@ class OrbitRingOverlay(QWidget):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 145, 220 + math.sin(rad) * 145; act = (i == self.hovered)
             rb = 50 if act else 45; b_pos.append((bx, by, rb, act, item))
-            p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
-            p.setBrush(QBrush(th["bub_act"] if act else QColor("#221C30")))
+            base_c = QColor(th["bub_act"] if act else QColor("#221C30"))
+            rg = QRadialGradient(QPointF(bx, by), rb)
+            c_in, c_mid, c_out = QColor(base_c), QColor(base_c), QColor(base_c)
+            c_in.setAlpha(244 if act else 226); c_mid.setAlpha(206 if act else 182); c_out.setAlpha(138 if act else 115)
+            rg.setColorAt(0.0, c_in); rg.setColorAt(0.65, c_mid); rg.setColorAt(1.0, c_out)
+            sp_glow = _special_bubble_glow(item.get("action", ""), getattr(self, "_gauge", None)) if act else None
+            if sp_glow:
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                g_out, g_in = QColor(sp_glow), QColor(sp_glow)
+                g_out.setAlpha(68); g_in.setAlpha(142)
+                p.setPen(QPen(g_out, 10.5)); p.drawEllipse(QPointF(bx, by), rb, rb)
+                p.setPen(QPen(g_in, 5.5)); p.drawEllipse(QPointF(bx, by), rb, rb)
+                p.setPen(QPen(sp_glow, 2.8))
+            else:
+                p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
+            p.setBrush(QBrush(rg))
             p.drawEllipse(QPointF(bx, by), rb, rb)
             draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
 
@@ -1044,8 +1074,22 @@ class OrbitRingOverlay(QWidget):
             rad = math.radians(i * (360 / len(self.slots)) - 90)
             bx, by = 220 + math.cos(rad) * 145, 220 + math.sin(rad) * 145; act = (i == self.hovered)
             rb = 50 if act else 45; b_pos.append((bx, by, rb, act, item))
-            p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
-            p.setBrush(QBrush(th["bub_act"] if act else QColor("#221C30")))
+            base_c = QColor(th["bub_act"] if act else QColor("#221C30"))
+            rg = QRadialGradient(QPointF(bx, by), rb)
+            c_in, c_mid, c_out = QColor(base_c), QColor(base_c), QColor(base_c)
+            c_in.setAlpha(244 if act else 226); c_mid.setAlpha(206 if act else 182); c_out.setAlpha(138 if act else 115)
+            rg.setColorAt(0.0, c_in); rg.setColorAt(0.65, c_mid); rg.setColorAt(1.0, c_out)
+            sp_glow = _special_bubble_glow(item.get("action", ""), getattr(self, "_gauge", None)) if act else None
+            if sp_glow:
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                g_out, g_in = QColor(sp_glow), QColor(sp_glow)
+                g_out.setAlpha(68); g_in.setAlpha(142)
+                p.setPen(QPen(g_out, 10.5)); p.drawEllipse(QPointF(bx, by), rb, rb)
+                p.setPen(QPen(g_in, 5.5)); p.drawEllipse(QPointF(bx, by), rb, rb)
+                p.setPen(QPen(sp_glow, 2.8))
+            else:
+                p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
+            p.setBrush(QBrush(rg))
             p.drawEllipse(QPointF(bx, by), rb, rb)
             draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
 
