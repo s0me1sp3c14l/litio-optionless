@@ -55,5 +55,6 @@
   "lbl_gest_right": "Maus Rechts bewegen:",
   "btn_pair_usb": "USB-Empfänger koppeln (Unifying / Bolt)",
   "msg_pair_usb": "Der USB-Empfänger sucht jetzt 30s nach deiner Maus. Schalte deine Maus jetzt aus und wieder ein (oder halte die Easy-Switch-Taste 3s gedrückt).",
-  "tpl_wheel_mode": "Mausrad-Modus umschalten (Freilauf / Raster)"
+  "tpl_wheel_mode": "Mausrad-Modus umschalten (Freilauf / Raster)",
+  "Über": "Über"
 }

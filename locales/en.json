@@ -142,7 +142,7 @@
   "Füllen": "Fill",
   "Rückgängig": "Undo",
   "Wiederholen": "Redo",
-  "1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in Litio.": "1. Press and hold the Easy-Switch button (1 / 2 / 3) underneath your MX Master 4 for 3 seconds until the LED blinks rapidly.\n\n2. Click «Pair with Logi Bolt» below (pairs the mouse via your existing USB-A receiver) or «Bluetooth». It will then appear automatically in Litio.",
+  "1. Halte die Easy-Switch-Taste (1 / 2 / 3) unter deiner MX Master 4 für 3 Sekunden gedrückt, bis die LED schnell blinkt.\n\n2. Klicke unten auf «Mit Logi Bolt koppeln» (verbindet die Maus über deinen bestehenden USB-A Empfänger) oder auf «Bluetooth». Danach erscheint sie automatisch in LiTiO.": "1. Press and hold the Easy-Switch button (1 / 2 / 3) underneath your MX Master 4 for 3 seconds until the LED blinks rapidly.\n\n2. Click «Pair with Logi Bolt» below (pairs the mouse via your existing USB-A receiver) or «Bluetooth». It will then appear automatically in LiTiO.",
   "Audio (Rad: Vol)": "Audio (Wheel: Vol)",
   "Mikrofon (Rad)": "Mic (Wheel)",
   "Bildschirme": "Displays",
@@ -207,5 +207,6 @@
   "✓ Gespeichert! Profile aktiv": "✓ Saved! Profiles active",
   "🎨 Farbgebung...": "🎨 Coloring...",
   "Balken & Glow-Outline (#RRGGBBAA):": "Gauge & Glow Outline (#RRGGBBAA):",
-  "Bubble-Füllung / Hintergrund (#RRGGBBAA):": "Bubble Fill / Background (#RRGGBBAA):"
+  "Bubble-Füllung / Hintergrund (#RRGGBBAA):": "Bubble Fill / Background (#RRGGBBAA):",
+  "Über": "About"
 }
