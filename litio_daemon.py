@@ -109,6 +109,47 @@ def _adjust_brightness_smooth(delta, show_osd):
             _write_sys_brightness(nxt, osd)
     threading.Thread(target=_worker, daemon=True).start()
 
+_VOL_LOCK = threading.Lock()
+_VOL_STATE = {"val": None, "ts": 0.0, "pending": 0, "busy": False, "osd": True}
+
+def _read_sys_volume():
+    try:
+        out = subprocess.check_output(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=0.3).decode()
+        for tok in out.split():
+            if tok.endswith("%") and tok[:-1].isdigit():
+                return max(0, min(150, int(tok[:-1])))
+    except Exception: pass
+    return None
+
+def _write_sys_volume(pct, show_osd):
+    subprocess.call(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if show_osd:
+        ov = min(100, round(pct * 100 / 150))
+        subprocess.Popen(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.ShowOSD", f"{{'icon': <'audio-volume-high'>, 'level': <int32 {ov}>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def _adjust_volume_smooth(delta, show_osd):
+    with _VOL_LOCK:
+        _VOL_STATE["pending"] += delta; _VOL_STATE["osd"] = show_osd
+        if _VOL_STATE["busy"]: return
+        _VOL_STATE["busy"] = True
+    def _worker():
+        while True:
+            time.sleep(0.032)
+            with _VOL_LOCK:
+                raw_d = _VOL_STATE["pending"]
+                d = max(-8, min(8, raw_d))
+                _VOL_STATE["pending"] = max(-20, min(20, raw_d - d))
+                osd = _VOL_STATE["osd"]
+                if d == 0: _VOL_STATE["busy"] = False; return
+                now = time.monotonic()
+                if _VOL_STATE["val"] is None or now - _VOL_STATE["ts"] > 1.2:
+                    cur = _read_sys_volume()
+                    _VOL_STATE["val"] = cur if cur is not None else 50
+                nxt = max(0, min(150, _VOL_STATE["val"] + d))
+                _VOL_STATE["val"] = nxt; _VOL_STATE["ts"] = now
+            _write_sys_volume(nxt, osd)
+    threading.Thread(target=_worker, daemon=True).start()
+
 def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if not sc or sc in ("none", "gesture_mode"): return
     if sc == "smartshift_toggle" and pressed:
@@ -139,8 +180,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     elif sc in ("bri_up", "bri_down"):
         _adjust_brightness_smooth(4 if sc == "bri_up" else -4, show_osd)
     elif sc in ("fine_vol_up", "fine_vol_down"):
-        step_s = "+2%" if sc == "fine_vol_up" else "-2%"
-        subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
+        _adjust_volume_smooth(4 if sc == "fine_vol_up" else -4, show_osd)
     elif sc in ("sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "sys_terminal"):
         if sc == "sys_terminal": subprocess.Popen(["bash", "-c", "for t in x-terminal-emulator gnome-terminal konsole xfce4-terminal tilix kitty alacritty xterm; do command -v $t >/dev/null && exec $t; done"]); return
         de = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()

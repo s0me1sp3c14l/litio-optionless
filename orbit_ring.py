@@ -171,7 +171,7 @@ class OrbitVisualPad(QWidget):
                 import re, glob, shutil
                 if k in ("vol", "mic"):
                     out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k=="vol" else "get-source-volume", "@DEFAULT_SINK@" if k=="vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
-                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(150, int(m.group(1))) if m else 0)
+                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(100, int(m.group(1))) if m else 0)
                 elif k == "pwr":
                     lst = litio_daemon.subprocess.check_output(["powerprofilesctl", "list"], text=True, stderr=litio_daemon.subprocess.DEVNULL) if shutil.which("powerprofilesctl") else ""
                     avail = [x for x in ("power-saver","balanced","performance") if f"{x}:" in lst] or ["power-saver","balanced"]
@@ -450,10 +450,13 @@ class OrbitRingOverlay(QWidget):
                     threading.Thread(target=_step_pwr, daemon=True).start(); return
                 act_w = sp["up"] if up else sp["down"]
                 litio_daemon.execute_action(act_w, 3, True, show_osd=self.show_osd)
-                if act_w in ("bri_up", "bri_down"):
-                    cur_g = self._gauge[1] if (getattr(self, "_gauge", None) and self._gauge[0] == "bri") else (litio_daemon._BRI_STATE.get("val") or 50)
-                    nxt_g = max(0, min(100, int(cur_g) + (4 if act_w == "bri_up" else -4)))
-                    self._gauge = ("bri", nxt_g)
+                if act_w in ("bri_up", "bri_down", "fine_vol_up", "fine_vol_down"):
+                    is_b = act_w.startswith("bri_")
+                    gk, gmax = ("bri", 100) if is_b else ("vol", 150)
+                    st_d = litio_daemon._BRI_STATE if is_b else litio_daemon._VOL_STATE
+                    cur_g = self._gauge[1] if (getattr(self, "_gauge", None) and self._gauge[0] == gk) else (st_d.get("val") if st_d.get("val") is not None else 50)
+                    nxt_g = max(0, min(gmax, int(cur_g) + (4 if act_w.endswith("_up") else -4)))
+                    self._gauge = (gk, nxt_g)
                     self.update()
                 else:
                     QTimer.singleShot(sp.get("delay", 80), self._refresh_gauge)
