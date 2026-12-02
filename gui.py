@@ -401,6 +401,7 @@ class LitioOptionlessWindow(QMainWindow):
         tot = len(self._all_picker_devices())
         self.carousel_offset = max(0, min(max(0, tot - 3), self.carousel_offset + delta)); self._refresh_picker_cards(animate=True)
     def _refresh_picker_cards(self, animate=True):
+        for a in self._card_anims: a.stop()
         self._card_anims.clear(); devs = self._all_picker_devices(); total = len(devs); self.carousel_offset = max(0, min(max(0, total - 3), self.carousel_offset))
         visible = devs[self.carousel_offset:self.carousel_offset + 3]; vis_uids = {d.get("uid", d["name"]) for d in visible}
         self.btn_prev.setVisible(total > 3 and self.carousel_offset > 0); self.btn_next.setVisible(total > 3 and self.carousel_offset + 3 < total)
@@ -411,20 +412,20 @@ class LitioOptionlessWindow(QMainWindow):
         for idx, dev in enumerate(visible):
             uid = dev.get("uid", dev["name"]); tx, ty = start_x + idx * (cw + gap), 20; is_new = uid not in self.card_widgets
             card = self.card_widgets.get(uid) or DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device); self.card_widgets[uid] = card
-            if is_new:
+            if is_new or not animate:
                 card.move(tx, ty); card.show()
-            elif animate:
-                an = QPropertyAnimation(card, b"pos", self); an.setDuration(220); an.setEasingCurve(QEasingCurve.Type.OutCubic); an.setStartValue(card.pos()); an.setEndValue(QPoint(tx, ty)); an.start(); self._card_anims.append(an)
             else:
-                card.move(tx, ty)
+                card.show()
+                an = QPropertyAnimation(card, b"pos", self); an.setDuration(180); an.setEasingCurve(QEasingCurve.Type.OutCubic); an.setStartValue(card.pos()); an.setEndValue(QPoint(tx, ty)); an.start(); self._card_anims.append(an)
+        self.btn_prev.raise_(); self.btn_next.raise_()
 
     def _poll_devices(self):
         fresh = query_connected_mice(self.devices); fresh_names = {d["name"] for d in fresh}
         if self.root_stack.currentIndex() == 1:
-            if self.active_dev and self.active_dev.get("name") not in fresh_names:
-                self.connected = fresh; self._refresh_picker_cards(animate=True); self.root_stack.setCurrentIndex(0)
+            if self.active_dev and self.active_dev.get("conn") != "Demo" and self.active_dev.get("name") not in fresh_names:
+                self.connected = fresh; self._refresh_picker_cards(animate=False); self.root_stack.setCurrentIndex(0)
             return
-        if fresh != self.connected: self.connected = fresh; self._refresh_picker_cards(animate=True)
+        if fresh != self.connected: self.connected = fresh; self._refresh_picker_cards(animate=False)
     def open_device(self, dev):
         self.active_dev = dev; self.mouse_vis.set_model(dev["name"]); self.foot_dev_lbl.setText(dev["name"]); self.foot_pill.set_status(dev["conn"], dev["battery"])
         if hasattr(self, "mx4_box"): self.mx4_box.setVisible(dev["name"] == "MX Master 4" and self.current_slot == "haptic_panel")
