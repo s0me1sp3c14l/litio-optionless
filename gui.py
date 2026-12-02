@@ -80,8 +80,8 @@ def query_connected_mice(devices_dict):
         return 80
     for m in MODEL_ORDER:
         if m not in devices_dict: continue
-        ml = m.lower(); pat = rf"\b{re.escape(ml)}\b"
-        b_cnt = sum(1 for bn in bolt_l if re.search(pat, bn))
+        ml = m.lower(); pat = rf"{re.escape(ml)}(?!\s*(?:2s|3s|3|4|for))"
+        b_cnt = min(1, sum(1 for bn in bolt_l if re.search(pat, bn)))
         if b_cnt == 0 and re.search(pat, inp_low) and not re.search(pat, bt_low): b_cnt = 1
         for i in range(b_cnt):
             idx = seen.get(m, 0); seen[m] = idx + 1
@@ -421,8 +421,8 @@ class LitioOptionlessWindow(QMainWindow):
         if not self._car_tm.isActive(): self._car_tm.start(16)
         self._layout_carousel_cards()
     def _tick_carousel(self):
-        diff = self.scroll_target - self.scroll_pos; self.scroll_vel = self.scroll_vel * 0.72 + diff * 0.24; self.scroll_pos += self.scroll_vel
-        if abs(diff) < 0.002 and abs(self.scroll_vel) < 0.002: self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0; self._car_tm.stop()
+        diff = self.scroll_target - self.scroll_pos; self.scroll_pos += diff * 0.28
+        if abs(diff) < 0.003: self.scroll_pos = self.scroll_target; self._car_tm.stop()
         self._layout_carousel_cards()
     def _refresh_picker_cards(self, animate=True):
         devs = self._all_picker_devices(); total = len(devs); valid_uids = {d.get("uid", d["name"]) for d in devs}
@@ -433,7 +433,7 @@ class LitioOptionlessWindow(QMainWindow):
             uid = dev.get("uid", dev["name"])
             if uid not in self.card_widgets:
                 c = DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device)
-                c.setObjectName("PickerCard"); self.card_widgets[uid] = c
+                c.setObjectName("PickerCard"); c.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True); self.card_widgets[uid] = c
         self.sel_idx = max(0, min(max(0, total - 1), self.sel_idx))
         win_max = max(0, total - 3)
         self.scroll_target = float(max(0, min(win_max, int(round(self.scroll_target)))))
