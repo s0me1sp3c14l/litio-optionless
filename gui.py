@@ -465,10 +465,30 @@ class LitioOptionlessWindow(QMainWindow):
         for wl, wv in [(tr("Freilauf (schnelles Durchziehen)"), "freespin"), (tr("Raste (präzise Schritte)"), "ratchet"), (tr("Nativ (unverändert)"), "native")]:
             wm_cb.addItem(wl, wv)
         wm_row.addWidget(wm_lbl); wm_row.addWidget(wm_cb, 1); ctrl.addLayout(wm_row)
+        sp_col_btn = QPushButton(tr("🎨 Spezialfarbe...")); sp_col_btn.setObjectName("SecondaryBtn"); wm_row.addWidget(sp_col_btn)
+        def _open_sp_color():
+            it = slots[pad.sel]; sub = QFrame(ov); sub.setGeometry(0, 0, ov.width(), ov.height()); sub.setStyleSheet("background-color: rgba(10, 8, 16, 210);")
+            sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(480, 275); sc.move((ov.width()-480)//2, (ov.height()-275)//2)
+            sl_v = QVBoxLayout(sc); sl_v.setContentsMargins(20, 16, 20, 16); sl_v.setSpacing(12)
+            st = QLabel(tr("Spezialbubble & Balkenfarbe")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
+            sb_h = QHBoxLayout(); sb_h.setSpacing(18); prv = orbit_ring.SpecialBubblePreview(it, hex_ed.text().strip()); sb_h.addWidget(prv)
+            sr = QVBoxLayout(); sr.setSpacing(10); sl_i = QLabel(tr("HEX-Farbcode (#RRGGBB):")); sl_i.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(sl_i)
+            s_ed = QLineEdit(it.get("glow_color", "")); s_ed.setPlaceholderText("#A855F7"); s_ed.setMaxLength(9); sr.addWidget(s_ed)
+            def _upd_sc(val): it["glow_color"] = val.strip(); prv.update(); pad.update()
+            s_ed.textChanged.connect(_upd_sc)
+            def _pick_dlg():
+                init_c = orbit_ring._parse_hex_rgba(s_ed.text()) or orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")
+                c = QColorDialog.getColor(init_c, sc, tr("Farbe & Pipette wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel)
+                if c.isValid(): s_ed.setText(c.name(QColor.NameFormat.HexArgb if c.alpha() < 255 else QColor.NameFormat.HexRgb).upper())
+            pk_b = QPushButton(tr("💧 Farbwähler & Pipette")); pk_b.setObjectName("AccentBtn"); pk_b.clicked.connect(_pick_dlg); sr.addWidget(pk_b)
+            rs_b = QPushButton(tr("Standardfarbe nutzen")); rs_b.setObjectName("SecondaryBtn"); rs_b.clicked.connect(lambda: s_ed.setText("")); sr.addWidget(rs_b); sr.addStretch()
+            sb_h.addLayout(sr, 1); sl_v.addLayout(sb_h)
+            ok_b = QPushButton(tr("Fertig")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(sub.deleteLater); sl_v.addWidget(ok_b, 0, Qt.AlignmentFlag.AlignRight); sub.show()
+        sp_col_btn.clicked.connect(_open_sp_color)
         def _upd_tip(act_s, cur_slot=None):
             sp_info = orbit_ring.get_bubble_wheel_class(act_s)[1]
             is_sp = bool(sp_info)
-            wm_lbl.setVisible(is_sp); wm_cb.setVisible(is_sp)
+            wm_lbl.setVisible(is_sp); wm_cb.setVisible(is_sp); sp_col_btn.setVisible(is_sp)
             if is_sp:
                 d_wm = (cur_slot or {}).get("wheel_mode") or ("ratchet" if sp_info.get("ratchet") else "freespin")
                 wi = wm_cb.findData(d_wm)
