@@ -625,9 +625,20 @@ class OrbitRingOverlay(QWidget):
             p.setPen(th["lbl_act"] if act else th["lbl"])
             p.drawText(lr, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, lbl)
 
+def _profs_for_dev(cfg, dev_hint=""):
+    profs = cfg.get("profiles", {})
+    if dev_hint:
+        dl = dev_hint.lower()
+        for uid, dprofs in cfg.get("device_profiles", {}).items():
+            mb = uid.split("|")[0].lower()
+            if mb in dl or dl in mb: return dprofs
+    return profs
+
 def get_active_orbit_slots(cfg, slot=""):
+    slot, _, dev_hint = slot.partition("|")
+    profs = _profs_for_dev(cfg, dev_hint)
     wm = litio_daemon.active_wm_class()
-    for pname, pdata in cfg.get("profiles", {}).items():
+    for pname, pdata in profs.items():
         if pname == "Global (Standard)": continue
         wmcs = tuple(c.strip().lower() for c in pdata.get("wm_classes", ()) if c.strip()) or ((pdata.get("wm_class", "").strip().lower(),) if pdata.get("wm_class", "").strip() else ())
         if any(c in wm for c in wmcs):
@@ -738,9 +749,9 @@ APP_ORBIT_PRESETS = {
 }
 
 def get_orbit_style(cfg, slot_name=""):
-    gp = cfg.get("profiles", {}).get("Global (Standard)", {})
+    gp = profs.get("Global (Standard)", {})
     wm = litio_daemon.get_active_wm_class() if hasattr(litio_daemon, "get_active_wm_class") else ""
-    pd = next((v for k, v in cfg.get("profiles", {}).items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
+    pd = next((v for k, v in profs.items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
     st = (pd.get("orbit_styles", {}).get(slot_name) or gp.get("orbit_styles", {}).get(slot_name) or cfg.get("orbit_styles", {}).get(slot_name) or {})
     return {
         "show_labels": st.get("show_labels", pd.get("orbit_show_labels", gp.get("orbit_show_labels", cfg.get("orbit_show_labels", True)))),

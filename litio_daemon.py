@@ -175,7 +175,7 @@ def _adjust_volume_smooth(delta, show_osd):
             _write_sys_volume(nxt, osd)
     threading.Thread(target=_worker, daemon=True).start()
 
-def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
+def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""):
     if not sc or sc in ("none", "gesture_mode"): return
     if sc == "smartshift_toggle" and pressed:
         haptic_mx4.queue_smartshift_cmd("toggle"); return
@@ -189,10 +189,11 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
             subprocess.Popen([sys.executable, "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), "--daemon"], close_fds=True, stderr=open("/tmp/litio_orbit.log", "w"))
         if pressed:
             prev_slot = open(vis_f).read().strip() if os.path.exists(vis_f) else ""
-            if os.path.exists(vis_f) and prev_slot == (slot or "default"):
+            tok = f"{slot or 'default'}|{dev_name}" if dev_name else (slot or "default")
+            if os.path.exists(vis_f) and prev_slot == tok:
                 open(cmd_f, "w").write("__HIDE__"); return
             execute_action._orb_t0 = time.monotonic()
-            open(cmd_f, "w").write(slot or "default")
+            open(cmd_f, "w").write(tok)
         elif os.path.exists(vis_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
             open(cmd_f, "w").write("__TRIGGER__")
         return
@@ -251,18 +252,24 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
 class LitioDaemon:
     def __init__(self):
         ensure_config(); self.m_ctrl = mouse.Controller(); self.gest_starts, self.last_tap, self.gest_fired, self.slot_sc, self.last_prof = {}, {}, {}, {}, None
-    def get_profile(self):
+    def get_profile(self, dev_name=""):
         cfg = json.load(open(PROFILES_FILE, encoding="utf-8")); wm = active_wm_class()
-        gl = cfg.get("profiles", {}).get("Global (Standard)", {})
-        if ("orbit_ring" in wm or "litio" in wm) and self.last_prof and self.last_prof in cfg.get("profiles", {}):
-            return cfg, cfg["profiles"][self.last_prof], gl
-        for name, pd in cfg.get("profiles", {}).items():
+        profs = cfg.get("profiles", {})
+        if dev_name:
+            dl = dev_name.lower()
+            for uid, dprofs in cfg.get("device_profiles", {}).items():
+                m_base = uid.split("|")[0].lower()
+                if m_base in dl or dl in m_base: profs = dprofs; break
+        gl = profs.get("Global (Standard)", {})
+        if ("orbit_ring" in wm or "litio" in wm) and self.last_prof and self.last_prof in profs:
+            return cfg, profs[self.last_prof], gl
+        for name, pd in profs.items():
             if name != "Global (Standard)" and any(c in wm for c in pd.get("wm_classes", [])):
                 self.last_prof = name; return cfg, pd, gl
         self.last_prof = None; return cfg, gl, gl
-    def handle_slot(self, slot, pressed):
-        print("SLOT:", slot, pressed, flush=True)
-        cfg, pd, gl = self.get_profile()
+    def handle_slot(self, slot, pressed, dev_name=""):
+        print("SLOT:", slot, pressed, dev_name, flush=True)
+        cfg, pd, gl = self.get_profile(dev_name)
         if pressed: sc = pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, ""); self.slot_sc[slot] = sc
         else: sc = self.slot_sc.pop(slot, pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, ""))
         if sc == "gesture_mode":
@@ -291,10 +298,10 @@ class LitioDaemon:
                 if not slot.startswith("thumb_") and now - self.last_tap.get(slot, 0.0) < 0.35: return
                 self.last_tap[slot] = now
             eff_sc = ("fine_vol_up" if sc == "XF86AudioRaiseVolume" else ("fine_vol_down" if sc == "XF86AudioLowerVolume" else sc)) if slot.startswith("thumb_") else sc
-            execute_action(eff_sc, cfg.get("volume_step", 3), pressed, slot=slot)
+            execute_action(eff_sc, cfg.get("volume_step", 3), pressed, slot=slot, dev_name=dev_name)
 
 def run():
-    d = LitioDaemon(); haptic_mx4.start_mx4_bridge(d.handle_slot); hover_haptic.start_hover_bridge(d.get_profile); known = {}; hw_acc = 0; last_f_thumb = 0.0
+    d = LitioDaemon(); haptic_mx4.start_mx4_bridge(lambda sl, pr: d.handle_slot(sl, pr, "MX Master 4")); hover_haptic.start_hover_bridge(d.get_profile); known = {}; hw_acc = 0; last_f_thumb = 0.0
     while True:
         for p in evdev.list_devices():
             if p not in known:
@@ -310,7 +317,7 @@ def run():
                     for ev in dev.read():
                         if ev.type == evdev.ecodes.EV_KEY and ev.code in KEY_SLOTS and ev.value in (0, 1):
                             if ev.code in (evdev.ecodes.KEY_F17, evdev.ecodes.KEY_F18): last_f_thumb = time.monotonic(); hw_acc = 0
-                            d.handle_slot(KEY_SLOTS[ev.code], ev.value == 1)
+                            d.handle_slot(KEY_SLOTS[ev.code], ev.value == 1, "" if "logiops" in dev.name.lower() else dev.name)
                         elif ev.type == evdev.ecodes.EV_REL and ev.code == 12 and ev.value != 0:
                             if time.monotonic() - last_f_thumb < 0.5: hw_acc = 0; continue
                             hw_acc += ev.value
