@@ -48,7 +48,7 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
     p.restore()
 
 DEFAULT_SLOTS = [
-        {"icon": "vec:volume", "label": "Audio", "action": "XF86AudioMute"},
+        {"icon": "vec:volume", "label": "Audio", "action": "sys_sound"},
         {"icon": "vec:updates", "label": "Updates", "action": "sys_updates"},
         {"icon": "vec:brightness", "label": "Helligkeit", "action": "XF86MonBrightnessUp"},
         {"icon": "vec:bluetooth", "label": "Bluetooth", "action": "sys_bluetooth"},
@@ -103,7 +103,7 @@ ORBIT_TEMPLATES = {
 ],
     "Standard (System & Medien)": DEFAULT_SLOTS,
     "Systemsteuerung": [
-        {"icon": "vec:volume", "label": "Audio", "action": "XF86AudioMute"},
+        {"icon": "vec:volume", "label": "Audio", "action": "sys_sound"},
         {"icon": "vec:updates", "label": "Updates", "action": "sys_updates"},
         {"icon": "vec:brightness", "label": "Helligkeit", "action": "XF86MonBrightnessUp"},
         {"icon": "vec:bluetooth", "label": "Bluetooth", "action": "sys_bluetooth"},
@@ -171,7 +171,7 @@ class OrbitVisualPad(QWidget):
                 import re, glob, shutil
                 if k in ("vol", "mic"):
                     out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k=="vol" else "get-source-volume", "@DEFAULT_SINK@" if k=="vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
-                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(100, int(m.group(1))) if m else 0)
+                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(150, int(m.group(1))) if m else 0)
                 elif k == "pwr":
                     lst = litio_daemon.subprocess.check_output(["powerprofilesctl", "list"], text=True, stderr=litio_daemon.subprocess.DEVNULL) if shutil.which("powerprofilesctl") else ""
                     avail = [x for x in ("power-saver","balanced","performance") if f"{x}:" in lst] or ["power-saver","balanced"]
@@ -383,7 +383,7 @@ class OrbitRingOverlay(QWidget):
                     cmd = "get-sink-volume" if k == "vol" else "get-source-volume"
                     import re
                     out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True, env={**os.environ, "LC_ALL": "C"})
-                    m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
+                    m = re.search(r"(\d+)%", out); val = min(150, int(m.group(1))) if m else 0
                 elif k == "pwr":
                     import shutil
                     if shutil.which("powerprofilesctl"):
@@ -483,8 +483,9 @@ class OrbitRingOverlay(QWidget):
                 elif val < 90: glow, edge, core, hi = QColor(234,179,8,85), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,130)
                 else: glow, edge, core, hi = QColor(239,68,68,int(145*pulse)), QColor("#7F1D1D"), QColor(239,68,68,int(255*pulse)), QColor(254,202,202,int(190*pulse))
             elif getattr(self, "use_sys_color", False): glow, edge, core, hi = th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]
+            elif kind == "vol" and val > 100: glow, edge, core, hi = (QColor(249,115,22,95), QColor("#7C2D12"), QColor("#F97316"), QColor(255,237,213,140))
             else: glow, edge, core, hi = {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
-            arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.3 * 16))
+            arc_r, span = QRectF(75, 75, 290, 290), -int(round(min(100.0, val * (100.0 / 150.0 if kind == "vol" and val > 100 else 1.0)) * 3.3 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
             for col_i, w_i in ((glow, 42), (edge, 33), (core, 24), (hi, 6)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -618,7 +619,7 @@ ORBIT_TEMPLATES = {
 ],
     "Standard (System & Medien)": DEFAULT_SLOTS,
     "Systemsteuerung": [
-        {"icon": "vec:volume", "label": "Audio", "action": "XF86AudioMute"},
+        {"icon": "vec:volume", "label": "Audio", "action": "sys_sound"},
         {"icon": "vec:updates", "label": "Updates", "action": "sys_updates"},
         {"icon": "vec:brightness", "label": "Helligkeit", "action": "XF86MonBrightnessUp"},
         {"icon": "vec:bluetooth", "label": "Bluetooth", "action": "sys_bluetooth"},
@@ -686,7 +687,7 @@ class OrbitVisualPad(QWidget):
                 import re, glob, shutil
                 if k in ("vol", "mic"):
                     out = litio_daemon.subprocess.check_output(["pactl", "get-sink-volume" if k=="vol" else "get-source-volume", "@DEFAULT_SINK@" if k=="vol" else "@DEFAULT_SOURCE@"], text=True, env={**os.environ, "LC_ALL": "C"})
-                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(100, int(m.group(1))) if m else 0)
+                    m = re.search(r"(\d+)%", out); self._gauge = (k, min(150, int(m.group(1))) if m else 0)
                 elif k == "pwr":
                     lst = litio_daemon.subprocess.check_output(["powerprofilesctl", "list"], text=True, stderr=litio_daemon.subprocess.DEVNULL) if shutil.which("powerprofilesctl") else ""
                     avail = [x for x in ("power-saver","balanced","performance") if f"{x}:" in lst] or ["power-saver","balanced"]
@@ -898,7 +899,7 @@ class OrbitRingOverlay(QWidget):
                     cmd = "get-sink-volume" if k == "vol" else "get-source-volume"
                     import re
                     out = litio_daemon.subprocess.check_output(["pactl", cmd, trg], text=True, env={**os.environ, "LC_ALL": "C"})
-                    m = re.search(r"(\d+)%", out); val = min(100, int(m.group(1))) if m else 0
+                    m = re.search(r"(\d+)%", out); val = min(150, int(m.group(1))) if m else 0
                 elif k == "pwr":
                     import shutil
                     if shutil.which("powerprofilesctl"):
@@ -981,8 +982,9 @@ class OrbitRingOverlay(QWidget):
                 elif val < 90: glow, edge, core, hi = QColor(234,179,8,85), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,130)
                 else: glow, edge, core, hi = QColor(239,68,68,int(145*pulse)), QColor("#7F1D1D"), QColor(239,68,68,int(255*pulse)), QColor(254,202,202,int(190*pulse))
             elif getattr(self, "use_sys_color", False): glow, edge, core, hi = th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]
+            elif kind == "vol" and val > 100: glow, edge, core, hi = (QColor(249,115,22,95), QColor("#7C2D12"), QColor("#F97316"), QColor(255,237,213,140))
             else: glow, edge, core, hi = {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
-            arc_r, span = QRectF(75, 75, 290, 290), -int(round(val * 3.3 * 16))
+            arc_r, span = QRectF(75, 75, 290, 290), -int(round(min(100.0, val * (100.0 / 150.0 if kind == "vol" and val > 100 else 1.0)) * 3.3 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
             for col_i, w_i in ((glow, 42), (edge, 33), (core, 24), (hi, 6)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -1045,7 +1047,7 @@ if __name__ == "__main__":
 ORBIT_TEMPLATES = {
     "Standard (System & Medien)": DEFAULT_SLOTS,
     "Systemsteuerung": [
-        {"icon": "vec:volume", "label": "Audio", "action": "XF86AudioMute"},
+        {"icon": "vec:volume", "label": "Audio", "action": "sys_sound"},
         {"icon": "vec:mic", "label": "Mikrofon", "action": "mic_mute"},
         {"icon": "vec:display", "label": "Bildschirme", "action": "sys_display"},
         {"icon": "vec:network", "label": "Netzwerk", "action": "sys_network"},

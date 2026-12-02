@@ -141,7 +141,8 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     elif sc in ("fine_vol_up", "fine_vol_down"):
         step_s = "+2%" if sc == "fine_vol_up" else "-2%"
         subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
-    elif sc in ("sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings"):
+    elif sc in ("sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "sys_terminal"):
+        if sc == "sys_terminal": subprocess.Popen(["bash", "-c", "for t in x-terminal-emulator gnome-terminal konsole xfce4-terminal tilix kitty alacritty xterm; do command -v $t >/dev/null && exec $t; done"]); return
         de = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
         cmds = {
             "sys_updates":   ["mintupdate", "gnome-software --mode=updates", "plasma-discover --mode update", "pamac-manager --updates", "gpk-update-viewer"],
