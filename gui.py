@@ -252,17 +252,21 @@ GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gestur
 
 _ACTIVE_DROPPER = None
 def _pick_screen_color(cb, host=None):
-    global _ACTIVE_DROPPER
-    class _Grabber(QWidget):
-        def mousePressEvent(self, e):
-            global _ACTIVE_DROPPER
-            QApplication.restoreOverrideCursor(); self.releaseMouse(); _ACTIVE_DROPPER = None; self.deleteLater()
-            if e.button() == Qt.MouseButton.LeftButton:
-                gp = e.globalPosition().toPoint()
-                pm = QApplication.primaryScreen().grabWindow(0, gp.x(), gp.y(), 1, 1)
-                cb(pm.toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper())
-    g = _Grabber(); g.setGeometry(-10, -10, 1, 1); g.show(); g.grabMouse()
-    QApplication.setOverrideCursor(Qt.CursorShape.CrossCursor); _ACTIVE_DROPPER = g
+    def _arm():
+        global _ACTIVE_DROPPER
+        from pynput import mouse as _pm
+        QApplication.setOverrideCursor(Qt.CursorShape.CrossCursor)
+        def _on_clk(x, y, btn, pr):
+            if not pr: return
+            def _fin():
+                global _ACTIVE_DROPPER
+                QApplication.restoreOverrideCursor(); _ACTIVE_DROPPER = None
+                if btn == _pm.Button.left:
+                    pm = QApplication.primaryScreen().grabWindow(0, int(x), int(y), 1, 1)
+                    cb(pm.toImage().pixelColor(0, 0).name(QColor.NameFormat.HexRgb).upper())
+            QTimer.singleShot(0, _fin); return False
+        lst = _pm.Listener(on_click=_on_clk); lst.start(); _ACTIVE_DROPPER = lst
+    QTimer.singleShot(180, _arm)
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
