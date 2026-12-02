@@ -349,7 +349,7 @@ class LitioOptionlessWindow(QMainWindow):
         self.btn_prev = QPushButton("◀", self.carousel_stage); self.btn_prev.setObjectName("SecondaryBtn"); self.btn_prev.setFixedSize(42, 64); self.btn_prev.move(8, 158)
         self.btn_next = QPushButton("▶", self.carousel_stage); self.btn_next.setObjectName("SecondaryBtn"); self.btn_next.setFixedSize(42, 64); self.btn_next.move(982, 158)
         self.btn_prev.clicked.connect(lambda: self._shift_carousel(-1)); self.btn_next.clicked.connect(lambda: self._shift_carousel(1))
-        self.carousel_offset = 0; self.scroll_pos = 0.0; self.scroll_target = 0.0; self.scroll_vel = 0.0; self.card_widgets = {}; self._card_anims = []
+        self.carousel_offset = 0; self.scroll_pos = 0.0; self.scroll_target = 0.0; self.scroll_vel = 0.0; self.sel_idx = 0; self.card_widgets = {}; self._card_anims = []
         self._car_tm = QTimer(self); self._car_tm.timeout.connect(self._tick_carousel)
         self.carousel_stage.wheelEvent = lambda ev: self._shift_carousel(-1 if ev.angleDelta().y() > 0 else 1)
         vl.addStretch(); vl.addWidget(self.carousel_stage, 0, Qt.AlignmentFlag.AlignCenter); vl.addStretch()
@@ -388,6 +388,8 @@ class LitioOptionlessWindow(QMainWindow):
             for m in MODEL_ORDER:
                 if m in self.devices and m not in present:
                     devs.append({"uid": f"{m}|demo", "name": m, "conn": "Demo", "battery": 100, "tag": "Demo"})
+        order_idx = {m: i for i, m in enumerate(MODEL_ORDER)}
+        devs.sort(key=lambda d: (order_idx.get(d["name"], 99), 0 if d.get("conn") != "Demo" else 1, d.get("uid", "")))
         return devs
     def _rename_device(self, dev):
         uid = dev.get("uid", dev["name"]); aliases = self.config.setdefault("device_aliases", {})
@@ -405,13 +407,19 @@ class LitioOptionlessWindow(QMainWindow):
             if e.key() == Qt.Key.Key_Right: self._shift_carousel(1); return
             if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 devs = self._all_picker_devices()
-                if devs: self.open_device(devs[max(0, min(len(devs)-1, int(round(self.scroll_target))))]); return
+                if devs: self.open_device(devs[max(0, min(len(devs)-1, self.sel_idx))]); return
         super().keyPressEvent(e)
     def _shift_carousel(self, delta):
         tot = len(self._all_picker_devices())
         if tot <= 0: return
-        self.scroll_target = float(max(0, min(tot - 1, int(round(self.scroll_target)) + delta))); self.carousel_offset = int(self.scroll_target)
+        self.sel_idx = max(0, min(tot - 1, self.sel_idx + delta))
+        win_max = max(0, tot - 3)
+        cur_w = int(round(self.scroll_target))
+        if self.sel_idx < cur_w: self.scroll_target = float(self.sel_idx)
+        elif self.sel_idx >= cur_w + 3: self.scroll_target = float(min(win_max, self.sel_idx - 2))
+        else: self.scroll_target = float(min(win_max, cur_w))
         if not self._car_tm.isActive(): self._car_tm.start(16)
+        self._layout_carousel_cards()
     def _tick_carousel(self):
         diff = self.scroll_target - self.scroll_pos; self.scroll_vel = self.scroll_vel * 0.72 + diff * 0.24; self.scroll_pos += self.scroll_vel
         if abs(diff) < 0.002 and abs(self.scroll_vel) < 0.002: self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0; self._car_tm.stop()
@@ -421,25 +429,32 @@ class LitioOptionlessWindow(QMainWindow):
         for uid in list(self.card_widgets.keys()):
             if uid not in valid_uids: w = self.card_widgets.pop(uid); w.hide(); w.deleteLater()
         aliases = self.config.get("device_aliases", {})
-        for dev in devs:
+        for idx, dev in enumerate(devs):
             uid = dev.get("uid", dev["name"])
-            if uid not in self.card_widgets: self.card_widgets[uid] = DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device)
-        self.scroll_target = float(max(0, min(max(0, total - 1), int(round(self.scroll_target if total != 1 else 0)))))
+            if uid not in self.card_widgets:
+                c = DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device)
+                c.setObjectName("PickerCard"); self.card_widgets[uid] = c
+        self.sel_idx = max(0, min(max(0, total - 1), self.sel_idx))
+        win_max = max(0, total - 3)
+        self.scroll_target = float(max(0, min(win_max, int(round(self.scroll_target)))))
         if not animate: self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0
         elif not self._car_tm.isActive(): self._car_tm.start(16)
         self._layout_carousel_cards()
     def _layout_carousel_cards(self):
-        devs = self._all_picker_devices(); total = len(devs); t_idx = int(round(self.scroll_target)) if total else 0
-        self.btn_prev.setVisible(total > 1 and t_idx > 0); self.btn_next.setVisible(total > 1 and t_idx < total - 1)
-        cw, step, cx = 260, 292, self.carousel_stage.width() / 2.0
+        devs = self._all_picker_devices(); total = len(devs)
+        self.btn_prev.setVisible(total > 1 and self.sel_idx > 0); self.btn_next.setVisible(total > 1 and self.sel_idx < total - 1)
+        cw, step, n = 260, 290, min(3, total)
+        left_x = (self.carousel_stage.width() - (n * cw + max(0, n - 1) * (step - cw))) / 2.0
         for idx, dev in enumerate(devs):
             card = self.card_widgets.get(dev.get("uid", dev["name"]))
             if not card: continue
-            dist = idx - self.scroll_pos
-            if abs(dist) > 2.15: card.hide(); continue
+            rel = idx - self.scroll_pos
+            if rel < -0.65 or rel > 2.65: card.hide(); continue
             if not card.isVisible(): card.show()
-            card.move(int(round(cx + dist * step - cw / 2.0)), int(round(20 + min(14.0, abs(dist) * 8.0))))
-            if abs(dist) < 0.35: card.raise_()
+            is_sel = (idx == self.sel_idx)
+            card.setStyleSheet("QWidget#PickerCard { background-color: rgba(168, 85, 247, 26); border: 2px solid #C084FC; border-radius: 18px; }" if is_sel else "QWidget#PickerCard { background: transparent; border: 2px solid transparent; border-radius: 18px; }")
+            card.move(int(round(left_x + rel * step)), 16 if is_sel else 22)
+            if is_sel: card.raise_()
         self.btn_prev.raise_(); self.btn_next.raise_()
     def _poll_devices(self):
         fresh = query_connected_mice(self.devices); fresh_names = {d["name"] for d in fresh}
