@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QComboBox, QLineEdit, QCheckBox, QCheckBox, QMessageBox, QFrame, QStackedWidget, QListWidget,
     QSystemTrayIcon, QMenu, QInputDialog, QGraphicsOpacityEffect, QSlider, QCheckBox, QFileDialog
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QPointF, QRect, QRectF, QByteArray, QTimer, QPropertyAnimation, QVariantAnimation, QEasingCurve
+from PyQt6.QtCore import QObject, pyqtSignal, Qt, pyqtSignal, QPointF, QRect, QRectF, QByteArray, QTimer, QPropertyAnimation, QVariantAnimation, QEasingCurve
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QPen, QBrush
 from PyQt6.QtSvg import QSvgRenderer
 from litio_daemon import ensure_config
