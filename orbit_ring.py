@@ -698,4 +698,54 @@ APP_ORBIT_PRESETS = {
     ]
 }
 
-
+if __name__ == "__main__":
+    import fcntl
+    _lk_fd = open("/tmp/litio_orbit.lock", "w")
+    try: fcntl.flock(_lk_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        slot_arg = next((a for a in sys.argv[1:] if a != "--daemon"), "")
+        if slot_arg: open("/tmp/litio_orbit.cmd", "w").write(slot_arg)
+        sys.exit(0)
+    open(PID_FILE, "w").write(str(os.getpid()))
+    app = QApplication(sys.argv); app.setQuitOnLastWindowClosed(False)
+    CMD_F = "/tmp/litio_orbit.cmd"
+    cfg = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
+    slot_arg = next((a for a in sys.argv[1:] if a != "--daemon"), "")
+    sl, ca, ic = get_active_orbit_slots(cfg, slot_arg)
+    w = OrbitRingOverlay(sl, ca, ic, cfg.get("orbit_show_labels", True), cfg.get("orbit_show_osd", True), cfg.get("orbit_sys_color", False), cfg.get("orbit_custom_color", ""))
+    w.close = w.hide
+    def _open_for_slot(s_name):
+        c2 = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
+        s2, ca2, ic2 = get_active_orbit_slots(c2, s_name)
+        w.slots, w.hovered, w.center_act, w._c_held = (s2 if s2 else DEFAULT_SLOTS), -1, ca2, False
+        w.app_icon = ic2 if ic2 else QIcon()
+        w.show_labels, w.show_osd, w.use_sys_color, w.custom_color = c2.get("orbit_show_labels", True), c2.get("orbit_show_osd", True), c2.get("orbit_sys_color", False), c2.get("orbit_custom_color", "")
+        w._gauge = None; w._born = time.monotonic(); w._ratchet_forced = False; w._ratchet_mode = "restore"
+        pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
+        w.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
+        if w.center_act: litio_daemon.execute_action(w.center_act, 3, True); w._c_held = True
+        w.update(); w.show(); w.raise_(); w.activateWindow()
+        open("/tmp/litio_orbit.vis", "w").write(s_name or "default")
+    def _hide_orbit():
+        if w.isVisible():
+            w.hide(); w._sync_ratchet(False)
+            if getattr(w, "_c_held", False) and w.center_act: litio_daemon.execute_action(w.center_act, 3, False); w._c_held = False
+        try: os.remove("/tmp/litio_orbit.vis")
+        except Exception: pass
+    def _poll_cmd():
+        if os.path.exists(CMD_F):
+            try:
+                cmd = open(CMD_F).read().strip(); os.remove(CMD_F)
+                if cmd == "__HIDE__": _hide_orbit()
+                elif cmd == "__TRIGGER__": w.trigger_and_close(); _hide_orbit()
+                else: _open_for_slot(cmd)
+            except Exception: pass
+        if w.isVisible(): w._update_hover(QCursor.pos().x(), QCursor.pos().y())
+    signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, QApplication.quit))
+    t = QTimer(); t.timeout.connect(_poll_cmd); t.start(10)
+    if "--daemon" not in sys.argv: _open_for_slot(slot_arg)
+    try: sys.exit(app.exec())
+    finally:
+        for fp in (PID_FILE, "/tmp/litio_orbit.vis"):
+            try: os.remove(fp)
+            except Exception: pass
