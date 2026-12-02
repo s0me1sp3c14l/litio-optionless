@@ -482,7 +482,7 @@ class LitioOptionlessWindow(QMainWindow):
         sp_col_btn = QPushButton(tr("🎨 Farbgebung...")); sp_col_btn.setObjectName("SecondaryBtn"); wm_row.addWidget(sp_col_btn)
         def _open_sp_color():
             it = slots[pad.sel]; sub = QFrame(ov); sub.setObjectName("SubOv"); sub.setGeometry(0, 0, ov.width(), ov.height()); sub.setStyleSheet("QFrame#SubOv { background-color: rgba(10, 8, 16, 210); }")
-            sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(560, 320); sc.move((ov.width()-560)//2, (ov.height()-320)//2)
+            sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(630, 330); sc.move((ov.width()-630)//2, (ov.height()-330)//2)
             sl_v = QVBoxLayout(sc); sl_v.setContentsMargins(20, 16, 20, 16); sl_v.setSpacing(12)
             st = QLabel(tr("Farbgebung: Bubble/Gauge")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
             sb_h = QHBoxLayout(); sb_h.setSpacing(18); prv = orbit_ring.SpecialBubblePreview(it, hex_ed.text().strip()); sb_h.addWidget(prv)
@@ -491,13 +491,16 @@ class LitioOptionlessWindow(QMainWindow):
                 lb = QLabel(tr(title)); lb.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(lb)
                 rw = QHBoxLayout(); ed = QLineEdit(it.get(key, "")); ed.setPlaceholderText(ph); ed.setMaxLength(9); rw.addWidget(ed, 1)
                 ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
-                b_c = QPushButton(tr("🎨 Wählen...")); b_c.setToolTip(tr("Farbwähler & Pipette öffnen")); b_c.setObjectName("AccentBtn")
-                def _open_cd(e=ed, d=def_c):
+                b_c = QPushButton("🎨 " + tr("Wählen")); b_c.setMinimumWidth(110); b_c.setToolTip(tr("Farbwähler & Pipette öffnen")); b_c.setObjectName("SecondaryBtn")
+                def _open_cd(checked=False, e=ed, d=def_c):
                     ic = orbit_ring._parse_hex_rgba(e.text()) or d; box = []
                     rgba_s = f"rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255.0:.3f})"
                     gc = "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('" + rgba_s + "');dlg.set_rgba(c);dlg.show_all();dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{int(rc.red*255):02X}{int(rc.green*255):02X}{int(rc.blue*255):02X}{int(rc.alpha*255):02X}' if res==Gtk.ResponseType.OK else '')"
-                    threading.Thread(target=lambda: box.append(subprocess.check_output(["/usr/bin/python3", "-c", gc], text=True).strip()), daemon=True).start()
-                    tm = QTimer(self); tm.timeout.connect(lambda: (tm.stop(), e.setText(box[0]) if box[0] else None) if box else None); tm.start(60)
+                    def _worker():
+                        res = subprocess.run(["/usr/bin/python3", "-c", gc], capture_output=True, text=True)
+                        box.append((res.stdout.strip(), res.stderr.strip()))
+                    threading.Thread(target=_worker, daemon=True).start()
+                    tm = QTimer(self); tm.timeout.connect(lambda: (tm.stop(), e.setText(box[0][0]) if box[0][0] else (print("GTK_ERR:", box[0][1]) if box[0][1] else None)) if box else None); tm.start(60)
                 b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
             ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
