@@ -160,7 +160,6 @@ class DevicePickerCard(QWidget):
             rnd = QSvgRenderer(QByteArray(ET.tostring(rx_xml, encoding="utf-8"))); ds = rnd.defaultSize()
             if ds.width() > 0 and ds.height() > 0:
                 sc = min(bw / ds.width(), bh / ds.height()); nw, nh = ds.width() * sc, ds.height() * sc; rnd.render(p, QRectF(rx + (bw - nw) / 2.0, ry + (bh - nh) / 2.0, nw, nh))
-
 class ShortcutRecorderEdit(QLineEdit):
     def __init__(self, parent=None):
         super().__init__(parent); self.setPlaceholderText(tr("Klicke & drücke Tastenkombination..."))
@@ -183,7 +182,6 @@ class ShortcutRecorderEdit(QLineEdit):
         diff = self.scroll_target - self.scroll_pos; self.scroll_vel = self.scroll_vel * 0.72 + diff * 0.24; self.scroll_pos += self.scroll_vel
         if abs(diff) < 0.002 and abs(self.scroll_vel) < 0.002: self.scroll_pos = self.scroll_target; self.scroll_vel = 0.0; self._car_tm.stop()
         self._layout_carousel_cards()
-
     def _refresh_picker_cards(self, animate=True):
         devs = self._all_picker_devices(); total = len(devs); valid_uids = {d.get("uid", d["name"]) for d in devs}
         for uid in list(self.card_widgets.keys()):
@@ -210,7 +208,6 @@ class ShortcutRecorderEdit(QLineEdit):
             card.set_focus_factor(max(0.0, 1.0 - abs(dist) * 0.58))
             if abs(dist) < 0.35: card.raise_()
         self.btn_prev.raise_(); self.btn_next.raise_()
-
     def _poll_devices(self):
         fresh = query_connected_mice(self.devices); fresh_names = {d["name"] for d in fresh}
         if self.root_stack.currentIndex() == 1:
