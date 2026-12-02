@@ -277,7 +277,7 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
 WHEEL_BUBBLE_CLASSES = {
     "audio_vol":     {"actions": ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"), "up": "fine_vol_up", "down": "fine_vol_down", "delay": 60, "ratchet": False},
     "mic_vol":       {"actions": ("mic_mute", "mic_vol_up", "mic_vol_down"), "up": "mic_vol_up", "down": "mic_vol_down", "delay": 60, "ratchet": False},
-    "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
+    "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
     "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
 }
 
@@ -374,7 +374,7 @@ class OrbitRingOverlay(QWidget):
     def _refresh_gauge(self):
         if not (0 <= self.hovered < len(self.slots)): self._gauge = None; return
         act = self.slots[self.hovered].get("action", "")
-        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
+        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
         if not kind: self._gauge = None; return
         def _poll(k=kind):
             try:
@@ -822,7 +822,7 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
 WHEEL_BUBBLE_CLASSES = {
     "audio_vol":     {"actions": ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"), "up": "fine_vol_up", "down": "fine_vol_down", "delay": 60, "ratchet": False},
     "mic_vol":       {"actions": ("mic_mute", "mic_vol_up", "mic_vol_down"), "up": "mic_vol_up", "down": "mic_vol_down", "delay": 60, "ratchet": False},
-    "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
+    "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
     "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
 }
 
@@ -919,7 +919,7 @@ class OrbitRingOverlay(QWidget):
     def _refresh_gauge(self):
         if not (0 <= self.hovered < len(self.slots)): self._gauge = None; return
         act = self.slots[self.hovered].get("action", "")
-        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
+        kind = "vol" if act in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound") else ("mic" if act in ("mic_mute", "mic_vol_up", "mic_vol_down") else ("bri" if act in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display", "sys_display") else ("pwr" if act in ("power_profile_cycle", "sys_power") else None)))
         if not kind: self._gauge = None; return
         def _poll(k=kind):
             try:

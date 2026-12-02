@@ -28,10 +28,10 @@ PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-R
 BUBBLE_SPECIAL_LABELS = {
     "sys_sound": tr("Audio"),
     "mic_mute": tr("Mikrofon"),
-    "XF86MonBrightnessUp": tr("Bildschirmhelligkeit"),
+    "sys_display": tr("Bildschirmhelligkeit"),
     "power_profile_cycle": tr("Energieprofil umschalten"),
 }
-SUB_PRESET_SHORTCUTS = [(BUBBLE_SPECIAL_LABELS[p[1]], p[1]) if p[1] in BUBBLE_SPECIAL_LABELS else p for p in PRESET_SHORTCUTS if p[1] not in ("gesture_mode", "orbit_ring", "XF86MonBrightnessDown", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "hscroll_left", "hscroll_right", "none")]
+SUB_PRESET_SHORTCUTS = [(BUBBLE_SPECIAL_LABELS[p[1]], p[1]) if p[1] in BUBBLE_SPECIAL_LABELS else p for p in PRESET_SHORTCUTS if p[1] not in ("gesture_mode", "orbit_ring", "XF86MonBrightnessUp", "XF86MonBrightnessDown", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "hscroll_left", "hscroll_right", "none")]
 
 STYLESHEET = """
 QMainWindow, QToolTip { background-color: #231E30; color: #F4F0FA; border: 1px solid #9333EA; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
@@ -256,9 +256,9 @@ def _populate_action_combo(cb, items, is_bubble=False):
     allowed = set(lbl_map.keys())
     cb.addItem(tr("Benutzerdefiniert..."), "")
     cats = ((
-        (tr("── LiTiO Spezial ──"), ("sys_sound", "mic_mute", "XF86MonBrightnessUp", "power_profile_cycle")),
+        (tr("── LiTiO Spezial ──"), ("sys_sound", "mic_mute", "sys_display", "power_profile_cycle")),
         (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
-        (tr("── System & Einstellungen ──"), ("sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
+        (tr("── System & Einstellungen ──"), ("sys_updates", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
     ) if is_bubble else (
         (tr("── Allgemein & Spezial ──"), ("gesture_mode", "orbit_ring", "smartshift_toggle", "hscroll_left", "hscroll_right", "none")),
         (tr("── Audio & Medien ──"), ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext", "mic_mute")),
