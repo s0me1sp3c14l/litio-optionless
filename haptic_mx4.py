@@ -57,48 +57,47 @@ def _init_mx4(fd, slot):
 
 SS_CMD_FILE = "/tmp/litio_ss.json"
 _saved_ss_before_lock = None
+_cur_wheel_mode = 2
 
 def queue_smartshift_cmd(cmd, active=True, threshold=15):
     try: json.dump({"cmd": cmd, "active": bool(active), "threshold": int(threshold), "ts": time.time()}, open(SS_CMD_FILE, "w"))
     except Exception: pass
 
 def _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, mode, thr, pct):
+    global _cur_wheel_mode
+    _cur_wheel_mode = mode
     ad = 255 if (mode == 2 and (thr == 0 or thr >= 50)) else (max(1, min(50, int(thr))) if mode == 2 else 18)
     tq = max(10, min(75, round(10 + (pct / 100.0) * 65))) if mode == 2 else 14
-    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, 18, tq]), wait=0.12)
+    r1 = _hid_xfer(fd, bytes([0x11, slot, idx_ss, 0x2A, mode, ad, 18, tq]), wait=0.15)
     print("[SS-IPC] 0x2111:", (mode, ad, 18, tq), "->", list(r1) if r1 else None, flush=True)
 
 def process_smartshift_ipc(fd, slot):
-    global _saved_ss_before_lock
+    global _saved_ss_before_lock, _cur_wheel_mode
     if not os.path.exists(SS_CMD_FILE): return
     try: req = json.load(open(SS_CMD_FILE)); os.remove(SS_CMD_FILE)
     except Exception: return
     cmd = req.get("cmd", ""); print("[SS-IPC] recv:", req, flush=True)
-    r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.1)
-    r_tq = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x22, 0x51]), wait=0.1)
+    r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.15)
     if not r_ss: return
     _, _, _, _, idx_ss, *_ = r_ss
-    _, _, _, _, idx_tq, *_ = r_tq if (r_tq and len(r_tq) >= 5) else (0,0,0,0,0)
-    print("[SS-IPC] idx_ss=", idx_ss, "idx_tq=", idx_tq, flush=True)
     if not idx_ss: return
-    cur = _hid_xfer(fd, bytes([0x11, slot, idx_ss, (1 << 4) | 0x0A]), wait=0.1)
-    _, _, _, _, cm, ct1, ct2, *_ = cur if (cur and len(cur) >= 7) else (0,0,0,0,2,15,15); cur_m = (cm, ct1, ct2) if cm in (1, 2) else (2, 15, 15)
     pct = int(_active_ss_cfg().get("torque", 75))
     if cmd == "lock":
-        if _saved_ss_before_lock is None: _saved_ss_before_lock = cur_m
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 2, 50, 100)
+        if _saved_ss_before_lock is None:
+            _saved_ss_before_lock = (_cur_wheel_mode, _active_ss_cfg().get("threshold", 15), 18)
+        _apply_mx4_wheel(fd, slot, idx_ss, 0, 2, 50, 100)
     elif cmd == "restore":
-        m, t1, _ = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 15)
+        m, t1, _ = _saved_ss_before_lock or (2 if _active_ss_cfg().get("on", True) else 1, _active_ss_cfg().get("threshold", 15), 18)
         _saved_ss_before_lock = None
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, m, t1, pct)
+        _apply_mx4_wheel(fd, slot, idx_ss, 0, m, t1, pct)
     elif cmd == "toggle":
-        nxt = 1 if next(iter(cur_m)) == 2 else 2
-        thr = max(1, min(50, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 1
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, nxt, thr, pct)
+        nxt = 1 if _cur_wheel_mode == 2 else 2
+        thr = max(1, min(50, int(_active_ss_cfg().get("threshold", 15)))) if nxt == 2 else 18
+        _apply_mx4_wheel(fd, slot, idx_ss, 0, nxt, thr, pct)
         _save_ss_state(nxt == 2, thr if nxt == 2 else None)
     elif cmd == "apply":
         act, thr = req.get("active", True), req.get("threshold", 15)
-        _apply_mx4_wheel(fd, slot, idx_ss, idx_tq, 2 if act else 1, thr if act else 1, pct)
+        _apply_mx4_wheel(fd, slot, idx_ss, 0, 2 if act else 1, thr if act else 18, pct)
 
 def start_mx4_bridge(on_slot):
     def _loop():
@@ -150,6 +149,9 @@ def _open_any_mx():
     return res
 
 def _hid_xfer(fd, pkt, wait=0.25):
+    while select.select([fd], [], [], 0.005)[0]:
+        try: os.read(fd, 64)
+        except Exception: break
     h0, h1, h2, *_ = pkt
     hdr = bytes([h0, h1, h2])
     os.write(fd, pkt.ljust(20, b'\x00')); t0 = time.time()
