@@ -419,10 +419,10 @@ class OrbitRingOverlay(QWidget):
         acc = getattr(self, "_w_acc", 0)
         if (acc > 0 and dy < 0) or (acc < 0 and dy > 0): acc = 0
         acc += dy
-        if abs(acc) < 120: self._w_acc = acc; return
-        self._w_acc = max(-120, min(120, acc - (120 if acc > 0 else -120)))
+        if abs(acc) < 90: self._w_acc = acc; return
+        self._w_acc = max(-90, min(90, acc - (90 if acc > 0 else -90)))
         now_w = time.monotonic()
-        if now_w - getattr(self, "_w_rate_t", 0.0) < 0.032: return
+        if now_w - getattr(self, "_w_rate_t", 0.0) < 0.024: return
         self._w_rate_t = now_w
         up = dy > 0
         if 0 <= self.hovered < len(self.slots):
@@ -452,7 +452,7 @@ class OrbitRingOverlay(QWidget):
                 litio_daemon.execute_action(act_w, 3, True, show_osd=self.show_osd)
                 if act_w in ("bri_up", "bri_down"):
                     cur_g = self._gauge[1] if (getattr(self, "_gauge", None) and self._gauge[0] == "bri") else (litio_daemon._BRI_STATE.get("val") or 50)
-                    nxt_g = max(0, min(100, int(cur_g) + (2 if act_w == "bri_up" else -2)))
+                    nxt_g = max(0, min(100, int(cur_g) + (4 if act_w == "bri_up" else -4)))
                     self._gauge = ("bri", nxt_g)
                     self.update()
                 else:

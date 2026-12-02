@@ -93,11 +93,11 @@ def _adjust_brightness_smooth(delta, show_osd):
         _BRI_STATE["busy"] = True
     def _worker():
         while True:
-            time.sleep(0.04)
+            time.sleep(0.032)
             with _BRI_LOCK:
                 raw_d = _BRI_STATE["pending"]
-                d = max(-4, min(4, raw_d))
-                _BRI_STATE["pending"] = max(-10, min(10, raw_d - d))
+                d = max(-8, min(8, raw_d))
+                _BRI_STATE["pending"] = max(-16, min(16, raw_d - d))
                 osd = _BRI_STATE["osd"]
                 if d == 0: _BRI_STATE["busy"] = False; return
                 now = time.monotonic()
@@ -137,7 +137,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if sc in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
         subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc])
     elif sc in ("bri_up", "bri_down"):
-        _adjust_brightness_smooth(2 if sc == "bri_up" else -2, show_osd)
+        _adjust_brightness_smooth(4 if sc == "bri_up" else -4, show_osd)
     elif sc in ("fine_vol_up", "fine_vol_down"):
         step_s = "+2%" if sc == "fine_vol_up" else "-2%"
         subprocess.Popen(["bash", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {step_s}; v=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n1 | tr -d '%'); [ $v -gt 150 ] && pactl set-sink-volume @DEFAULT_SINK@ 150% && v=150; ov=$((v*100/150)); true && [ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{\'icon\': <\'audio-volume-high\'>, \'level\': <int32 $ov>}}\" >/dev/null 2>&1"])
