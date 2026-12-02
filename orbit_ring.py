@@ -449,7 +449,7 @@ def get_active_orbit_slots(cfg, slot=""):
     wm = litio_daemon.active_wm_class()
     for pname, pdata in cfg.get("profiles", {}).items():
         if pname == "Global (Standard)": continue
-        wmcs = [c.strip().lower() for c in pdata.get("wm_classes", []) if c.strip()] or ([pdata.get("wm_class", "").strip().lower()] if pdata.get("wm_class", "").strip() else [])
+        wmcs = tuple(c.strip().lower() for c in pdata.get("wm_classes", ()) if c.strip()) or ((pdata.get("wm_class", "").strip().lower(),) if pdata.get("wm_class", "").strip() else ())
         if any(c in wm for c in wmcs):
             sl = (pdata.get("orbit_rings", {}).get(slot) if slot else None) or pdata.get("orbit_ring")
             ca = (pdata.get("orbit_centers", {}).get(slot) if slot else None) or pdata.get("orbit_center", "")
