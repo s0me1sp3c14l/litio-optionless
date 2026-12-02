@@ -499,10 +499,10 @@ class OrbitRingOverlay(QWidget):
     def paintEvent(self, ev):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear); p.fillRect(self.rect(), Qt.GlobalColor.transparent); p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        th = _orbit_theme(self.use_sys_color, self.custom_color); asc = th["base"].alpha() / 255.0
+        th = _orbit_theme(self.use_sys_color, self.custom_color); asc = th["bub_act"].alpha() / 255.0
         ring = QPainterPath(); ring.addEllipse(QPointF(220, 220), 186, 186)
         hole = QPainterPath(); hole.addEllipse(QPointF(220, 220), 104, 104)
-        p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, 218)))
+        p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, int(218 * max(0.35, asc)))))
         p.drawPath(ring.subtracted(hole))
         g = getattr(self, "_gauge", None)
         if g:
@@ -560,7 +560,7 @@ class OrbitRingOverlay(QWidget):
             base_c = QColor(th["bub_act"] if act else QColor("#221C30"))
             rg = QRadialGradient(QPointF(bx, by), rb)
             c_in, c_mid, c_out = QColor(base_c), QColor(base_c), QColor(base_c)
-            c_in.setAlpha(244 if act else 226); c_mid.setAlpha(206 if act else 182); c_out.setAlpha(138 if act else 115)
+            c_in.setAlpha(int((244 if act else 226)*asc)); c_mid.setAlpha(int((206 if act else 182)*asc)); c_out.setAlpha(int((138 if act else 115)*asc))
             rg.setColorAt(0.0, c_in); rg.setColorAt(0.65, c_mid); rg.setColorAt(1.0, c_out)
             sp_glow = _special_bubble_glow(item.get("action", ""), getattr(self, "_gauge", None)) if act else None
             if sp_glow:
