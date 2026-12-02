@@ -257,11 +257,11 @@ def _pick_screen_color(cb, host=None):
     global _DROP_SIG
     sig = _DropSig(); sig.picked.connect(cb); _DROP_SIG = sig
     def _run():
-        time.sleep(0.22)
+        time.sleep(0.25)
         from Xlib import X, display, cursorfont
         d = display.Display(); root = d.screen().root
         cur = d.create_font_cursor(cursorfont.XC_crosshair)
-        for _ in range(25):
+        for _ in range(30):
             if root.grab_pointer(True, X.ButtonPressMask, X.GrabModeAsync, X.GrabModeAsync, X.NONE, cur, X.CurrentTime) == X.GrabSuccess: break
             time.sleep(0.05)
         d.sync()
@@ -270,9 +270,10 @@ def _pick_screen_color(cb, host=None):
             if ev.type == X.ButtonPress: break
         root.ungrab_pointer(X.CurrentTime); d.sync()
         if ev.detail == 1:
-            raw = root.get_image(int(ev.root_x), int(ev.root_y), 1, 1, X.ZPixmap, 0xffffffff).data
-            b, g, r = raw[0], raw[1], raw[2]
-            sig.picked.emit(f"#{r:02X}{g:02X}{b:02X}")
+            x, y = int(ev.root_x), int(ev.root_y)
+            out = subprocess.check_output(["import", "-window", "root", "-crop", f"1x1+{x}+{y}", "txt:-"], text=True, stderr=subprocess.DEVNULL)
+            m = re.search(r"#([0-9A-Fa-f]{6})", out)
+            if m: sig.picked.emit("#" + m.group(1).upper())
         d.close()
     threading.Thread(target=_run, daemon=True).start()
 
@@ -505,8 +506,15 @@ class LitioOptionlessWindow(QMainWindow):
                 ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
                 b_c = QPushButton("🎨"); b_c.setFixedWidth(42); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
                 def _open_cd(e=ed, d=def_c):
-                    c = QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel | QColorDialog.ColorDialogOption.DontUseNativeDialog)
-                    if c.isValid(): e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper())
+                    ic = orbit_ring._parse_hex_rgba(e.text()) or d
+                    def _z():
+                        out = subprocess.check_output(["zenity", "--color-selection", "--show-palette", f"--color=rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255:.2f})"], text=True, stderr=subprocess.DEVNULL).strip()
+                        nums = [float(x) for x in re.findall(r"[0-9.]+", out)]
+                        if len(nums) >= 3:
+                            r, g, b = int(nums[0]), int(nums[1]), int(nums[2]); a = int(round(nums[3]*255)) if len(nums)>=4 else 255
+                            hx = f"#{r:02X}{g:02X}{b:02X}" + (f"{a:02X}" if a < 255 else "")
+                            QTimer.singleShot(0, lambda: e.setText(hx))
+                    threading.Thread(target=_z, daemon=True).start()
                 b_c.clicked.connect(_open_cd)
                 b_p = QPushButton("💧"); b_p.setFixedWidth(42); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
                 b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
