@@ -491,12 +491,13 @@ class LitioOptionlessWindow(QMainWindow):
                 lb = QLabel(tr(title)); lb.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(lb)
                 rw = QHBoxLayout(); ed = QLineEdit(it.get(key, "")); ed.setPlaceholderText(ph); ed.setMaxLength(9); rw.addWidget(ed, 1)
                 ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
-                b_c = QPushButton("🎨"); b_c.setFixedWidth(44); b_c.setToolTip(tr("Farbwähler & Pipette")); b_c.setObjectName("AccentBtn")
+                b_c = QPushButton(tr("🎨 Wählen...")); b_c.setToolTip(tr("Farbwähler & Pipette öffnen")); b_c.setObjectName("AccentBtn")
                 def _open_cd(e=ed, d=def_c):
-                    ic = orbit_ring._parse_hex_rgba(e.text()) or d
+                    ic = orbit_ring._parse_hex_rgba(e.text()) or d; box = []
                     rgba_s = f"rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255.0:.3f})"
                     gc = "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('" + rgba_s + "');dlg.set_rgba(c);dlg.show_all();dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{int(rc.red*255):02X}{int(rc.green*255):02X}{int(rc.blue*255):02X}{int(rc.alpha*255):02X}' if res==Gtk.ResponseType.OK else '')"
-                    _run_color_proc(["/usr/bin/python3", "-c", gc], e.setText)
+                    threading.Thread(target=lambda: box.append(subprocess.check_output(["/usr/bin/python3", "-c", gc], text=True).strip()), daemon=True).start()
+                    tm = QTimer(sc); tm.timeout.connect(lambda: (tm.stop(), e.setText(box[0]) if box[0] else None) if box else None); tm.start(60)
                 b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
             ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
