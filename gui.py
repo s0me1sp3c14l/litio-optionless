@@ -468,15 +468,21 @@ class LitioOptionlessWindow(QMainWindow):
                 self.connected = fresh; self._refresh_picker_cards(animate=False); self.root_stack.setCurrentIndex(0)
             return
         if fresh != self.connected: self.connected = fresh; self._refresh_picker_cards(animate=False)
+    def _ensure_dev_profiles(self, uid):
+        dp = self.config.setdefault("device_profiles", {})
+        if uid not in dp:
+            dp[uid] = json.loads(json.dumps(self.config.get("profiles", {})))
+        self.config["profiles"] = dp[uid]; self.config["active_device_uid"] = uid
     def open_device(self, dev):
-        self.active_dev = dev
+        self.active_dev = dev; self._ensure_dev_profiles(dev.get("uid") or dev["name"])
         if dev["name"] != "MX Master 4" and self.current_slot == "haptic_panel": self.current_slot = "gesture_click"
         self.mouse_vis.set_model(dev["name"]); self.foot_dev_lbl.setText(dev["name"]); self.foot_pill.set_status(dev["conn"], dev["battery"])
         is_mx4 = (dev["name"] == "MX Master 4")
         if hasattr(self, "tab_btns") and len(self.tab_btns) > 1: self.tab_btns[1].setVisible(is_mx4)
         if not is_mx4 and hasattr(self, "tab_stack") and self.tab_stack.currentIndex() == 1: self.switch_tab(0)
         if hasattr(self, "mx4_box"): self.mx4_box.setVisible(is_mx4 and self.current_slot == "haptic_panel")
-        self.on_profile_changed(self.current_profile); self.root_stack.setCurrentIndex(1)
+        if hasattr(self, "prof_combo"): self._sync_profiles_ui(self.current_profile if self.current_profile in self.config["profiles"] else "Global (Standard)")
+        self.on_profile_changed(self.current_profile if self.current_profile in self.config["profiles"] else "Global (Standard)"); json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); self.root_stack.setCurrentIndex(1)
     def build_config_screen(self):
         w = QWidget(); ml = QVBoxLayout(w); ml.setContentsMargins(0, 0, 0, 0); ml.setSpacing(0)
         top = QFrame(); top.setObjectName("TopBar"); top.setFixedHeight(58); tl = QHBoxLayout(top); tl.setContentsMargins(20, 0, 20, 0); tl.setSpacing(8)
@@ -604,7 +610,7 @@ class LitioOptionlessWindow(QMainWindow):
                     tm = QTimer(self); tm.timeout.connect(lambda: (tm.stop(), e.setText(box[0][0]) if box[0][0] else (print("GTK_ERR:", box[0][1]) if box[0][1] else None)) if box else None); tm.start(60)
                 b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
-            ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
+            ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):" if orbit_ring.get_bubble_wheel_class(it.get("action", ""))[1] else "Glow-Outline bei Hover (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
             if is_pwr: p_inf = QLabel(tr("⚡ Energie-Balken färbt automatisch nach Stufe (Grün/Gelb/Rot).")); p_inf.setWordWrap(True); p_inf.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); sr.addWidget(p_inf)
             ed_f = _mk_row("Bubble-Füllung / Hintergrund (#RRGGBBAA):", "fill_color", "#9333EA", QColor("#9333EA"))
             rs_b = QPushButton(tr("Standardfarben nutzen")); rs_b.setObjectName("SecondaryBtn"); rs_b.clicked.connect(lambda: (ed_g.setText("") if ed_g else None, ed_f.setText(""))); sr.addWidget(rs_b); sr.addStretch()
@@ -807,6 +813,16 @@ class LitioOptionlessWindow(QMainWindow):
         if ok and n.strip():
             self.config["profiles"][n.strip()] = {"wm_classes": [n.strip().lower()], "buttons": {}, "gestures": {}}
             self._sync_profiles_ui(n.strip())
+    def apply_profiles_to_all_devices(self):
+        src = json.loads(json.dumps(self.config["profiles"]))
+        dp = self.config.setdefault("device_profiles", {})
+        uids = set(dp.keys()) | {d.get("uid") or d["name"] for d in self._all_picker_devices()} | set(MODEL_ORDER)
+        for u in uids: dp[u] = json.loads(json.dumps(src))
+        cur_u = self.active_dev.get("uid") or self.active_dev["name"]
+        self.config["profiles"] = dp[cur_u]
+        json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
+        QMessageBox.information(self, "LiTiO", tr("Aktuelle Einstellungen wurden als eigenständige Kopie auf alle Geräte übernommen."))
+
     def dup_profile(self):
         it = self.prof_list.currentItem()
         if not it: return
