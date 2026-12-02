@@ -65,30 +65,38 @@ def query_connected_mice(devices_dict):
             elif trg == "up": raw_up = out
             else: raw_usb = out
         except Exception: pass
-    found = {}
-    raw_inp = ""
-    try:
-        raw_inp = open("/proc/bus/input/devices", encoding="utf-8", errors="ignore").read()
-    except Exception:
-        pass
-    hid_text = ("\n".join(get_bolt_names()) + "\n" + raw_inp + "\n" + raw_up).lower()
-    for m in reversed(MODEL_ORDER):
-        if m in devices_dict and re.search(rf"\b{re.escape(m.lower())}\b", hid_text):
-            found[m] = "Bolt / USB"
-            hid_text = hid_text.replace(m.lower(), "")
-    bt_low = raw_bt.lower()
-    for m in reversed(MODEL_ORDER):
-        if m in devices_dict and re.search(rf"\b{re.escape(m.lower())}\b", bt_low):
-            found[m] = "Bluetooth"; bt_low = bt_low.replace(m.lower(), "")
-    res = []
+    res, seen = [], {}
+    bolt_l = [b.lower() for b in get_bolt_names()]
+    inp_low = raw_inp.lower(); bt_low = raw_bt.lower()
+    up_blks = raw_up.split("Device:")
+    def _pct_for(m_low, idx):
+        matches = [b for b in up_blks if m_low in b.lower() and "percentage:" in b.lower()]
+        if matches:
+            blk = matches[min(idx, len(matches)-1)]
+            mm = re.search(r"percentage:\s*(\d+)%", blk)
+            if mm: return int(mm.group(1))
+        return 80
     for m in MODEL_ORDER:
-        if m in found:
-            pct = 80
-            for ublk in raw_up.split("Device:"):
-                if m.lower() in ublk.lower():
-                    mm = re.search(r"percentage:\s*(\d+)%", ublk)
-                    if mm: pct = int(mm.group(1))
-            res.append({"name": m, "conn": found[m], "battery": pct})
+        if m not in devices_dict: continue
+        ml = m.lower(); pat = rf"\b{re.escape(ml)}\b"
+        b_cnt = sum(1 for bn in bolt_l if re.search(pat, bn))
+        if b_cnt == 0 and re.search(pat, inp_low) and not re.search(pat, bt_low): b_cnt = 1
+        for i in range(b_cnt):
+            idx = seen.get(m, 0); seen[m] = idx + 1
+            res.append({"uid": f"{m}|bolt:{i+1}", "name": m, "conn": f"Bolt #{i+1}" if b_cnt > 1 else "Bolt / USB", "battery": _pct_for(ml, idx)})
+        bt_lines = [ln for ln in bt_low.splitlines() if re.search(pat, ln)]
+        for i, bln in enumerate(bt_lines):
+            idx = seen.get(m, 0); seen[m] = idx + 1
+            mac_m = re.search(r"([0-9a-f]{2}(?::[0-9a-f]{2}){5})", bln)
+            tag = mac_m.group(1)[-5:].upper() if mac_m else f"#{i+1}"
+            res.append({"uid": f"{m}|bt:{tag}", "name": m, "conn": f"Bluetooth ({tag})" if len(bt_lines) > 1 else "Bluetooth", "battery": _pct_for(ml, idx)})
+    cnts = {}
+    for d in res: cnts[d["name"]] = cnts.get(d["name"], 0) + 1
+    ord_i = {}
+    for d in res:
+        if cnts[d["name"]] > 1:
+            ord_i[d["name"]] = ord_i.get(d["name"], 0) + 1
+            d["tag"] = f"#{ord_i[d['name']]} · {d['conn']}"
     return res
 
 class DeviceStatusPill(QFrame):
@@ -110,22 +118,29 @@ class DeviceStatusPill(QFrame):
         p.drawRect(56, 13, max(2, int(20 * min(100, max(0, self.battery)) / 100.0)), 8)
 
 class DevicePickerCard(QWidget):
-    def __init__(self, dev_info, on_pick, parent=None):
+    def __init__(self, dev_info, on_pick, parent=None, alias="", on_rename=None):
         super().__init__(parent)
-        self.dev, self.on_pick, self._scale = dev_info, on_pick, 1.0
+        self.dev, self.on_pick, self.on_rename, self._scale = dev_info, on_pick, on_rename, 1.0
         self.setFixedSize(260, 340); self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(tr("Klicken zum Konfigurieren · Rechtsklick für eigenen Gerätenamen"))
         self.anim = QVariantAnimation(self); self.anim.setDuration(180); self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.anim.valueChanged.connect(lambda v: (setattr(self, "_scale", float(v)), self.update()))
-        vl = QVBoxLayout(self); vl.setContentsMargins(12, 225, 12, 12); vl.setSpacing(10); vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl = QLabel(dev_info["name"]); lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #F3F0F8; background: transparent;"); lbl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(lbl)
+        vl = QVBoxLayout(self); vl.setContentsMargins(12, 218, 12, 10); vl.setSpacing(4); vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title = alias if alias else dev_info["name"]
+        lbl = QLabel(title); lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #F3F0F8; background: transparent;"); lbl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(lbl)
+        sub_t = dev_info.get("tag", "") if not alias else f"{dev_info['name']} · {dev_info.get('conn', '')}"
+        if sub_t:
+            tl = QLabel(sub_t); tl.setStyleSheet("font-size: 11px; font-weight: 600; color: #C084FC; background: transparent;"); tl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(tl)
         row = QHBoxLayout(); row.addStretch(); row.addWidget(DeviceStatusPill(dev_info["conn"], dev_info["battery"])); row.addStretch(); vl.addLayout(row)
     def enterEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.08); self.anim.start()
     def leaveEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.0); self.anim.start()
-    def mousePressEvent(self, e): self.on_pick(self.dev)
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.RightButton and self.on_rename: self.on_rename(self.dev); return
+        self.on_pick(self.dev)
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         mk = {"MX Master": "mx_master", "MX Master 2S": "mx_master_2s", "MX Master 3": "mx_master_3s", "MX Master 3S": "mx_master_3s", "MX Master 4": "mx_master_4"}.get(self.dev["name"], "mx_master_3s")
-        sp = os.path.join(APP_DIR, f"{mk}.svg"); bw, bh = 135 * self._scale, 195 * self._scale; rx, ry = (self.width() - bw) / 2.0, 20 + (195 - bh) / 2.0
+        sp = os.path.join(APP_DIR, f"{mk}.svg"); bw, bh = 135 * self._scale, 195 * self._scale; rx, ry = (self.width() - bw) / 2.0, 18 + (195 - bh) / 2.0
         if os.path.exists(sp):
             rx_xml = ET.fromstring(open(sp, encoding="utf-8").read())
             for pe in list(rx_xml.iter()):
@@ -336,7 +351,9 @@ class LitioOptionlessWindow(QMainWindow):
         vl.addStretch(); vl.addWidget(self.carousel_stage, 0, Qt.AlignmentFlag.AlignCenter); vl.addStretch()
         self._refresh_picker_cards(animate=False)
         self.scan_timer = QTimer(self); self.scan_timer.timeout.connect(self._poll_devices); self.scan_timer.start(2200)
-        foot = QHBoxLayout(); foot.addStretch(); ab = QPushButton(tr("+ Gerät hinzufügen")); ab.setObjectName("SecondaryBtn"); ab.clicked.connect(self.open_add_device_overlay); foot.addWidget(ab); foot.addSpacing(10); foot.addWidget(self._make_lang_box()); foot.addStretch(); vl.addLayout(foot); return w
+        foot = QHBoxLayout(); foot.addStretch(); ab = QPushButton(tr("+ Gerät hinzufügen")); ab.setObjectName("SecondaryBtn"); ab.clicked.connect(self.open_add_device_overlay); foot.addWidget(ab); foot.addSpacing(10)
+        self.sim_cb = QCheckBox(tr("🧪 Alle Modelle simulieren")); self.sim_cb.setStyleSheet("color: #B4A8C8; font-weight: 600;"); self.sim_cb.toggled.connect(lambda _: self._refresh_picker_cards(animate=False)); foot.addWidget(self.sim_cb); foot.addSpacing(10)
+        foot.addWidget(self._make_lang_box()); foot.addStretch(); vl.addLayout(foot); return w
     def open_about_overlay(self):
         ov = QFrame(self); ov.setObjectName("SubOv"); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("QFrame#SubOv { background-color: rgba(10, 8, 16, 210); }")
         card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(480, 310); card.move((self.width()-480)//2, (self.height()-310)//2)
@@ -360,25 +377,45 @@ class LitioOptionlessWindow(QMainWindow):
         bt_b = QPushButton("Bluetooth"); bt_b.setObjectName("SecondaryBtn"); bt_b.clicked.connect(lambda: subprocess.Popen(("bash", "-c", "blueman-manager || cinnamon-settings bluetooth"))); row.addWidget(bt_b)
         cl_b = QPushButton(tr("Schließen")); cl_b.setObjectName("SecondaryBtn"); cl_b.clicked.connect(ov.deleteLater); row.addWidget(cl_b); cl.addLayout(row); ov.show()
 
+    def _all_picker_devices(self):
+        devs = list(self.connected)
+        if getattr(self, "sim_cb", None) and self.sim_cb.isChecked():
+            present = {d["name"] for d in devs}
+            for m in MODEL_ORDER:
+                if m in self.devices and m not in present:
+                    devs.append({"uid": f"{m}|demo", "name": m, "conn": "Demo", "battery": 100, "tag": "Demo"})
+        return devs
+    def _rename_device(self, dev):
+        uid = dev.get("uid", dev["name"]); aliases = self.config.setdefault("device_aliases", {})
+        cur = aliases.get(uid, "")
+        txt, ok = QInputDialog.getText(self, tr("Gerät umbenennen"), tr("Eigener Gerätename / Alias (leer = Standard):"), text=cur)
+        if ok:
+            if txt.strip(): aliases[uid] = txt.strip()
+            else: aliases.pop(uid, None)
+            json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
+            for k in list(self.card_widgets.keys()): self.card_widgets.pop(k).deleteLater()
+            self._refresh_picker_cards(animate=False)
     def _shift_carousel(self, delta):
-        self.carousel_offset = max(0, min(max(0, len(self.connected) - 3), self.carousel_offset + delta)); self._refresh_picker_cards(animate=True)
+        tot = len(self._all_picker_devices())
+        self.carousel_offset = max(0, min(max(0, tot - 3), self.carousel_offset + delta)); self._refresh_picker_cards(animate=True)
     def _refresh_picker_cards(self, animate=True):
-        self._card_anims.clear(); total = len(self.connected); self.carousel_offset = max(0, min(max(0, total - 3), self.carousel_offset))
-        visible = self.connected[self.carousel_offset:self.carousel_offset + 3]; vis_names = {d["name"] for d in visible}
+        self._card_anims.clear(); devs = self._all_picker_devices(); total = len(devs); self.carousel_offset = max(0, min(max(0, total - 3), self.carousel_offset))
+        visible = devs[self.carousel_offset:self.carousel_offset + 3]; vis_uids = {d.get("uid", d["name"]) for d in visible}
         self.btn_prev.setVisible(total > 3 and self.carousel_offset > 0); self.btn_next.setVisible(total > 3 and self.carousel_offset + 3 < total)
-        for name in list(self.card_widgets.keys()):
-            if name not in vis_names: w = self.card_widgets.pop(name); w.hide(); w.deleteLater()
+        for uid in list(self.card_widgets.keys()):
+            if uid not in vis_uids: w = self.card_widgets.pop(uid); w.hide(); w.deleteLater()
         cw, ch, gap = 260, 340, 28; n = len(visible); start_x = (self.carousel_stage.width() - (n * cw + max(0, n - 1) * gap)) // 2
+        aliases = self.config.get("device_aliases", {})
         for idx, dev in enumerate(visible):
-            tx, ty = start_x + idx * (cw + gap), 20; is_new = dev["name"] not in self.card_widgets
-            card = self.card_widgets.get(dev["name"]) or DevicePickerCard(dev, self.open_device, self.carousel_stage); self.card_widgets[dev["name"]] = card
+            uid = dev.get("uid", dev["name"]); tx, ty = start_x + idx * (cw + gap), 20; is_new = uid not in self.card_widgets
+            card = self.card_widgets.get(uid) or DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device); self.card_widgets[uid] = card
             if is_new:
-                card.setGeometry(tx, ty + 14, cw, ch); card.show(); eff = QGraphicsOpacityEffect(card); card.setGraphicsEffect(eff)
-                fa = QPropertyAnimation(eff, b"opacity", self); fa.setDuration(260); fa.setStartValue(0.0); fa.setEndValue(1.0); fa.start(); self._card_anims.append(fa)
-            if animate:
-                pa = QPropertyAnimation(card, b"geometry", self); pa.setDuration(260); pa.setEasingCurve(QEasingCurve.Type.OutCubic)
-                pa.setStartValue(card.geometry()); pa.setEndValue(QRect(tx, ty, cw, ch)); pa.start(); self._card_anims.append(pa)
-            else: card.setGeometry(tx, ty, cw, ch); card.show()
+                card.move(tx, ty); card.show()
+            elif animate:
+                an = QPropertyAnimation(card, b"pos", self); an.setDuration(220); an.setEasingCurve(QEasingCurve.Type.OutCubic); an.setStartValue(card.pos()); an.setEndValue(QPoint(tx, ty)); an.start(); self._card_anims.append(an)
+            else:
+                card.move(tx, ty)
+
     def _poll_devices(self):
         fresh = query_connected_mice(self.devices); fresh_names = {d["name"] for d in fresh}
         if self.root_stack.currentIndex() == 1:
