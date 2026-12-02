@@ -82,11 +82,11 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
         cmd_bri = (
             f"if gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.GetPercentage >/tmp/.litio_b 2>/dev/null; then "
             f"c=$(awk '{{gsub(/[^0-9]/,"",$2); print $2}}' /tmp/.litio_b); n=$((c + ({d_pct}))); [ $n -lt 0 ] && n=0; [ $n -gt 100 ] && n=100; "
-            f"gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.SetPercentage "uint32 $n" >/dev/null 2>&1; "
+            f"gdbus call --session --dest org.cinnamon.SettingsDaemon.Power --object-path /org/cinnamon/SettingsDaemon/Power --method org.cinnamon.SettingsDaemon.Power.Screen.SetPercentage \"uint32 $n\" >/dev/null 2>&1; "
             f"[ \"$LITIO_OSD\" != \"0\" ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ShowOSD \"{{'icon': <'display-brightness-symbolic'>, 'level': <int32 $n>}}\" >/dev/null 2>&1; "
             f"elif gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.GetPercentage >/tmp/.litio_b 2>/dev/null; then "
             f"c=$(awk '{{gsub(/[^0-9]/,"",$2); print $2}}' /tmp/.litio_b); n=$((c + ({d_pct}))); [ $n -lt 0 ] && n=0; [ $n -gt 100 ] && n=100; "
-            f"gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.SetPercentage "uint32 $n" >/dev/null 2>&1; "
+            f"gdbus call --session --dest org.gnome.SettingsDaemon.Power --object-path /org/gnome/SettingsDaemon/Power --method org.gnome.SettingsDaemon.Power.Screen.SetPercentage \"uint32 $n\" >/dev/null 2>&1; "
             f"elif qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl brightness >/tmp/.litio_b 2>/dev/null; then "
             f"c=$(cat /tmp/.litio_b); m=$(qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl brightnessMax); n=$((c + m * ({d_pct}) / 100)); [ $n -lt 0 ] && n=0; [ $n -gt $m ] && n=$m; "
             f"if [ \"$LITIO_OSD\" != \"0\" ]; then qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl setBrightness $n >/dev/null 2>&1; else qdbus org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl setBrightnessSilent $n >/dev/null 2>&1; fi; "
