@@ -318,7 +318,7 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and len(self._gauge) == 3 and self._gauge == "pwr" and self._gauge == 100 else None); _pt.start(140)
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)) else None); _pt.start(45)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -486,14 +486,40 @@ class OrbitRingOverlay(QWidget):
                 elif val < 90: glow, edge, core, hi = QColor(234,179,8,85), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,130)
                 else: glow, edge, core, hi = QColor(239,68,68,int(145*pulse)), QColor("#7F1D1D"), QColor(239,68,68,int(255*pulse)), QColor(254,202,202,int(190*pulse))
             elif getattr(self, "use_sys_color", False): glow, edge, core, hi = th["g_glow"], th["g_edge"], th["g_core"], th["g_hi"]
-            elif kind == "vol" and val > 100: glow, edge, core, hi = (QColor(249,115,22,95), QColor("#7C2D12"), QColor("#F97316"), QColor(255,237,213,140))
             else: glow, edge, core, hi = {"vol": (QColor(168,85,247,70), QColor("#3B0764"), QColor("#A855F7"), QColor(243,232,255,115)), "mic": (QColor(14,165,233,70), QColor("#0C4A6E"), QColor("#0EA5E9"), QColor(224,242,254,115)), "bri": (QColor(234,179,8,70), QColor("#713F12"), QColor("#EAB308"), QColor(254,249,195,115))}[kind]
-            arc_r, span = QRectF(75, 75, 290, 290), -int(round(min(100.0, val * (100.0 / 150.0 if kind == "vol" and val > 100 else 1.0)) * 3.3 * 16))
+            arc_r = QRectF(75, 75, 290, 290)
+            st_deg = (90 - max(0, self.hovered) * (360 / max(1, len(self.slots)))) % 360
+            base_val = min(100.0, float(val))
+            span = -int(round(base_val * 3.3 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
             for col_i, w_i in ((glow, 42), (edge, 33), (core, 24), (hi, 6)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-                st_deg = (90 - max(0, self.hovered) * (360 / max(1, len(self.slots)))) % 360
                 p.drawArc(arc_r, int(round(st_deg * 16)), span)
+            if kind == "vol" and val > 100:
+                od_pct = min(50.0, float(val) - 100.0)
+                od_span = -int(round(od_pct * 3.3 * 16))
+                flick = 0.78 + 0.22 * math.sin(time.monotonic() * 34.0)
+                for col_i, w_i in ((QColor(249, 115, 22, int(130 * flick)), 44), (QColor("#7C2D12"), 33), (QColor("#F97316"), 24), (QColor(255, 247, 237, int(235 * flick)), 7)):
+                    p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                    p.drawArc(arc_r, int(round(st_deg * 16)), od_span)
+                t_now = time.monotonic()
+                tip_deg = st_deg - od_pct * 3.3
+                for si in range(7):
+                    ph = (t_now * 9.5 + si * 0.37) % 1.0
+                    a_rad = math.radians(tip_deg + math.sin(t_now * 21.0 + si * 2.1) * 10.0)
+                    r_sp = 145.0 + (ph - 0.5) * 34.0 + math.cos(si * 3.1 + t_now * 17.0) * 8.0
+                    sx, sy = 220.0 + math.cos(a_rad) * r_sp, 220.0 - math.sin(a_rad) * r_sp
+                    al = int(255 * (1.0 - ph))
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor(255, 237, 213, al) if si % 2 == 0 else QColor(251, 146, 60, al))
+                    sz = 3.6 * (1.0 - 0.55 * ph)
+                    p.drawEllipse(QPointF(sx, sy), sz, sz)
+                b_a1 = math.radians(tip_deg + 4.0)
+                b_a2 = math.radians(tip_deg - 6.0)
+                b_am = math.radians(tip_deg - 1.0 + math.sin(t_now * 47.0) * 4.5)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(QColor(255, 251, 235, int(230 * flick)), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawPolyline([QPointF(220 + math.cos(b_a1) * 134, 220 - math.sin(b_a1) * 134), QPointF(220 + math.cos(b_am) * 155, 220 - math.sin(b_am) * 155), QPointF(220 + math.cos(b_a2) * 136, 220 - math.sin(b_a2) * 136)])
             fnt = QFont("Sans", 15 if len(g_txt) > 5 else 30, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
             p.setPen(QColor("#0B0812"))
             for dx_o, dy_o in ((-2,0),(2,0),(0,-2),(0,2),(-1,-1),(1,1),(-1,1),(1,-1)):
@@ -837,7 +863,7 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held = slots if slots else DEFAULT_SLOTS, -1, center_act, False
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and len(self._gauge) == 3 and len(self._gauge) == 3 and self._gauge == "pwr" and self._gauge == 100 else None); _pt.start(140)
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)) else None); _pt.start(45)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
