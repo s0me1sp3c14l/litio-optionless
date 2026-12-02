@@ -491,15 +491,13 @@ class LitioOptionlessWindow(QMainWindow):
                 lb = QLabel(tr(title)); lb.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(lb)
                 rw = QHBoxLayout(); ed = QLineEdit(it.get(key, "")); ed.setPlaceholderText(ph); ed.setMaxLength(9); rw.addWidget(ed, 1)
                 ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
-                b_c = QPushButton("🎨"); b_c.setFixedWidth(42); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
+                b_c = QPushButton("🎨"); b_c.setFixedWidth(44); b_c.setToolTip(tr("Farbwähler & Pipette")); b_c.setObjectName("AccentBtn")
                 def _open_cd(e=ed, d=def_c):
                     ic = orbit_ring._parse_hex_rgba(e.text()) or d
-                    gc = "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('rgba(%d,%d,%d,%.3f)');dlg.set_rgba(c);res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{int(rc.red*255):02X}{int(rc.green*255):02X}{int(rc.blue*255):02X}{int(rc.alpha*255):02X}' if res==Gtk.ResponseType.OK else '')" % (ic.red(), ic.green(), ic.blue(), ic.alpha()/255.0)
+                    rgba_s = f"rgba({ic.red()},{ic.green()},{ic.blue()},{ic.alpha()/255.0:.3f})"
+                    gc = f"import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);c=Gdk.RGBA();c.parse('{rgba_s}');dlg.set_rgba(c);dlg.show_all();dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();hx='#'+f'{{int(rc.red*255):02X}}{{int(rc.green*255):02X}}{{int(rc.blue*255):02X}}'+(f'{{int(rc.alpha*255):02X}}' if rc.alpha<0.998 else '');print(hx if res==Gtk.ResponseType.OK else '')"
                     _run_color_proc(["/usr/bin/python3", "-c", gc], e.setText)
-                b_c.clicked.connect(_open_cd)
-                b_p = QPushButton("💧"); b_p.setFixedWidth(42); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
-                b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
-                rw.addWidget(b_c); rw.addWidget(b_p); sr.addLayout(rw); return ed
+                b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
             ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
             if is_pwr: p_inf = QLabel(tr("⚡ Energie-Balken färbt automatisch nach Stufe (Grün/Gelb/Rot).")); p_inf.setWordWrap(True); p_inf.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); sr.addWidget(p_inf)
