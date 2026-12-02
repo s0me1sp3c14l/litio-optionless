@@ -250,17 +250,23 @@ SLOT_SHORTCUTS = (
 )
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
+_ACTIVE_DROPPER = None
 def _pick_screen_color(cb):
+    global _ACTIVE_DROPPER
     scr = QApplication.primaryScreen(); pm = scr.grabWindow(0); img = pm.toImage()
-    ov = QWidget(); ov.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
-    ov.setGeometry(scr.geometry()); ov.setCursor(Qt.CursorShape.CrossCursor)
-    def _pe(e): p = QPainter(ov); p.drawPixmap(0, 0, pm)
+    d = QWidget(); d.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+    d.setGeometry(scr.geometry()); d.setCursor(Qt.CursorShape.CrossCursor); d.setMouseTracking(True); _ACTIVE_DROPPER = d
+    def _pe(e):
+        p = QPainter(d); p.drawPixmap(0, 0, pm); mp = d.mapFromGlobal(QCursor.pos())
+        if 0 <= mp.x() < img.width() and 0 <= mp.y() < img.height():
+            c = img.pixelColor(mp.x(), mp.y()); p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(QBrush(c)); p.drawEllipse(mp.x()+16, mp.y()+16, 26, 26)
     def _mp(e):
+        global _ACTIVE_DROPPER
         if e.button() == Qt.MouseButton.LeftButton:
-            c = img.pixelColor(int(e.position().x()), int(e.position().y()))
-            ov.deleteLater(); cb(c.name(QColor.NameFormat.HexRgb).upper())
-        else: ov.deleteLater()
-    ov.paintEvent = _pe; ov.mousePressEvent = _mp; ov.show(); ov.raise_(); ov.activateWindow()
+            c = img.pixelColor(int(e.position().x()), int(e.position().y())); _ACTIVE_DROPPER = None; d.deleteLater(); cb(c.name(QColor.NameFormat.HexRgb).upper())
+        else: _ACTIVE_DROPPER = None; d.deleteLater()
+    d.paintEvent = _pe; d.mouseMoveEvent = lambda e: d.update(); d.mousePressEvent = _mp; d.keyPressEvent = lambda e: d.deleteLater() if e.key()==Qt.Key.Key_Escape else None
+    d.showFullScreen(); d.raise_(); d.activateWindow()
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
@@ -494,9 +500,11 @@ class LitioOptionlessWindow(QMainWindow):
                 b_p = QPushButton("💧"); b_p.setFixedWidth(36); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
                 b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText))
                 rw.addWidget(b_c); rw.addWidget(b_p); sr.addLayout(rw); return ed
-            ed_g = _mk_row("Balken & Glow-Outline (#RRGGBB):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7"))
+            is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
+            ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
+            if is_pwr: p_inf = QLabel(tr("⚡ Energie-Balken färbt automatisch nach Stufe (Grün/Gelb/Rot).")); p_inf.setWordWrap(True); p_inf.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); sr.addWidget(p_inf)
             ed_f = _mk_row("Bubble-Füllung / Hintergrund (#RRGGBBAA):", "fill_color", "#9333EA", QColor("#9333EA"))
-            rs_b = QPushButton(tr("Standardfarben nutzen")); rs_b.setObjectName("SecondaryBtn"); rs_b.clicked.connect(lambda: (ed_g.setText(""), ed_f.setText(""))); sr.addWidget(rs_b); sr.addStretch()
+            rs_b = QPushButton(tr("Standardfarben nutzen")); rs_b.setObjectName("SecondaryBtn"); rs_b.clicked.connect(lambda: (ed_g.setText("") if ed_g else None, ed_f.setText(""))); sr.addWidget(rs_b); sr.addStretch()
             sb_h.addLayout(sr, 1); sl_v.addLayout(sb_h)
             ok_b = QPushButton(tr("Fertig")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(sub.deleteLater); sl_v.addWidget(ok_b, 0, Qt.AlignmentFlag.AlignRight); sub.show()
         sp_col_btn.clicked.connect(_open_sp_color)
