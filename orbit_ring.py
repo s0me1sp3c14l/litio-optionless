@@ -750,6 +750,8 @@ APP_ORBIT_PRESETS = {
 }
 
 def get_orbit_style(cfg, slot_name=""):
+    slot_name, _, dev_hint = slot_name.partition("|")
+    profs = _profs_for_dev(cfg, dev_hint)
     gp = profs.get("Global (Standard)", {})
     wm = litio_daemon.get_active_wm_class() if hasattr(litio_daemon, "get_active_wm_class") else ""
     pd = next((v for k, v in profs.items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
