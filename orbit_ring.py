@@ -645,8 +645,9 @@ def get_active_orbit_slots(cfg, slot=""):
             sl = (pdata.get("orbit_rings", {}).get(slot) if slot else None) or pdata.get("orbit_ring")
             ca = (pdata.get("orbit_centers", {}).get(slot) if slot else None) or pdata.get("orbit_center", "")
             if sl: return sl, ca, _resolve_icon(wm, False)
-    g_sl = (cfg.get("orbit_rings", {}).get(slot) if slot else None) or cfg.get("orbit_ring", DEFAULT_SLOTS)
-    g_ca = (cfg.get("orbit_centers", {}).get(slot) if slot else None) or cfg.get("orbit_center", "")
+    gp = profs.get("Global (Standard)", {})
+    g_sl = (gp.get("orbit_rings", {}).get(slot) if slot else None) or gp.get("orbit_ring") or (cfg.get("orbit_rings", {}).get(slot) if slot else None) or cfg.get("orbit_ring", DEFAULT_SLOTS)
+    g_ca = (gp.get("orbit_centers", {}).get(slot) if slot else None) or gp.get("orbit_center") or (cfg.get("orbit_centers", {}).get(slot) if slot else None) or cfg.get("orbit_center", "")
     return g_sl, g_ca, _resolve_icon(wm, True)
 
 ORBIT_TEMPLATES = {
@@ -769,6 +770,9 @@ if __name__ == "__main__":
         if slot_arg: open(os.path.join(_RT, "litio_orbit.cmd"), "w").write(slot_arg)
         sys.exit(0)
     open(PID_FILE, "w").write(str(os.getpid()))
+    for fp in (os.path.join(_RT, "litio_orbit.vis"), os.path.join(_RT, "litio_orbit.cmd")):
+        try: os.remove(fp)
+        except Exception: pass
     app = QApplication(sys.argv); app.setQuitOnLastWindowClosed(False)
     CMD_F = os.path.join(_RT, "litio_orbit.cmd")
     cfg = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
@@ -801,7 +805,7 @@ if __name__ == "__main__":
                 if cmd == "__HIDE__": _hide_orbit()
                 elif cmd == "__TRIGGER__": w.trigger_and_close(); _hide_orbit()
                 else: _open_for_slot(cmd)
-            except Exception: pass
+            except Exception as ex: import traceback; traceback.print_exc(); sys.stderr.flush()
         if w.isVisible(): w._update_hover(QCursor.pos().x(), QCursor.pos().y())
     signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, QApplication.quit))
     t = QTimer(); t.timeout.connect(_poll_cmd); t.start(10)
