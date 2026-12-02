@@ -67,6 +67,8 @@ def query_connected_mice(devices_dict):
         except Exception: pass
     res, seen = [], {}
     bolt_l = [b.lower() for b in get_bolt_names()]
+    try: raw_inp = open("/proc/bus/input/devices", encoding="utf-8", errors="ignore").read()
+    except Exception: raw_inp = ""
     inp_low = raw_inp.lower(); bt_low = raw_bt.lower()
     up_blks = raw_up.split("Device:")
     def _pct_for(m_low, idx):
