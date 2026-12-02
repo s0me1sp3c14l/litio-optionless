@@ -1,3 +1,4 @@
+import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
 import itertools
 #!/usr/bin/env python3
 import os, sys, json, math, signal, threading
@@ -9,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import haptic_mx4, litio_daemon, i18n
 
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
-PID_FILE = "/tmp/litio_orbit.pid"
+PID_FILE = os.path.join(_RT, "litio_orbit.pid")
 import time
 VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","System / Zahnrad"),("vec:laptop","Laptop / System"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit")]
 
@@ -328,12 +329,13 @@ def get_bubble_wheel_class(act):
     return None, None
 
 def _get_system_accent():
-    try:
-        out = litio_daemon.subprocess.check_output(["gsettings", "get", "org.cinnamon.desktop.interface", "gtk-theme"], text=True, stderr=litio_daemon.subprocess.DEVNULL).strip().strip("'\"").lower()
-        cmap = {"aqua": "#1F9EDE", "blue": "#3584E4", "teal": "#009688", "green": "#2EB398", "sand": "#C5A059", "orange": "#E95420", "red": "#E01B24", "pink": "#E66199", "purple": "#9141AC", "grey": "#77767B", "yaru": "#E95420"}
-        for k, hx in cmap.items():
-            if k in out: return QColor(hx)
-    except Exception: pass
+    cmap = {"aqua": "#1F9EDE", "blue": "#3584E4", "teal": "#009688", "green": "#2EB398", "sand": "#C5A059", "orange": "#E95420", "red": "#E01B24", "pink": "#E66199", "purple": "#9141AC", "slate": "#64748B", "grey": "#77767B", "yaru": "#E95420"}
+    for cmd in (["gsettings", "get", "org.gnome.desktop.interface", "accent-color"], ["gsettings", "get", "org.cinnamon.desktop.interface", "gtk-theme"], ["gsettings", "get", "org.gnome.desktop.interface", "gtk-theme"], ["xfconf-query", "-c", "xsettings", "-p", "/Net/ThemeName"]):
+        try:
+            out = litio_daemon.subprocess.check_output(cmd, text=True, stderr=litio_daemon.subprocess.DEVNULL).strip().strip("'\"").lower()
+            for k, hx in cmap.items():
+                if k in out: return QColor(hx)
+        except Exception: pass
     try:
         kde = os.path.expanduser("~/.config/kdeglobals")
         if os.path.exists(kde):
@@ -732,15 +734,15 @@ APP_ORBIT_PRESETS = {
 
 if __name__ == "__main__":
     import fcntl
-    _lk_fd = open("/tmp/litio_orbit.lock", "w")
+    _lk_fd = open(os.path.join(_RT, "litio_orbit.lock"), "w")
     try: fcntl.flock(_lk_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         slot_arg = next((a for a in sys.argv[1:] if a != "--daemon"), "")
-        if slot_arg: open("/tmp/litio_orbit.cmd", "w").write(slot_arg)
+        if slot_arg: open(os.path.join(_RT, "litio_orbit.cmd"), "w").write(slot_arg)
         sys.exit(0)
     open(PID_FILE, "w").write(str(os.getpid()))
     app = QApplication(sys.argv); app.setQuitOnLastWindowClosed(False)
-    CMD_F = "/tmp/litio_orbit.cmd"
+    CMD_F = os.path.join(_RT, "litio_orbit.cmd")
     cfg = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
     slot_arg = next((a for a in sys.argv[1:] if a != "--daemon"), "")
     sl, ca, ic = get_active_orbit_slots(cfg, slot_arg)
@@ -757,12 +759,12 @@ if __name__ == "__main__":
         w.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         if w.center_act: litio_daemon.execute_action(w.center_act, 3, True); w._c_held = True
         w.update(); w.show(); w.raise_(); w.activateWindow()
-        open("/tmp/litio_orbit.vis", "w").write(s_name or "default")
+        open(os.path.join(_RT, "litio_orbit.vis"), "w").write(s_name or "default")
     def _hide_orbit():
         if w.isVisible():
             w.hide(); w._sync_ratchet(False)
             if getattr(w, "_c_held", False) and w.center_act: litio_daemon.execute_action(w.center_act, 3, False); w._c_held = False
-        try: os.remove("/tmp/litio_orbit.vis")
+        try: os.remove(os.path.join(_RT, "litio_orbit.vis"))
         except Exception: pass
     def _poll_cmd():
         if os.path.exists(CMD_F):
@@ -778,6 +780,6 @@ if __name__ == "__main__":
     if "--daemon" not in sys.argv: _open_for_slot(slot_arg)
     try: sys.exit(app.exec())
     finally:
-        for fp in (PID_FILE, "/tmp/litio_orbit.vis"):
+        for fp in (PID_FILE, os.path.join(_RT, "litio_orbit.vis")):
             try: os.remove(fp)
             except Exception: pass

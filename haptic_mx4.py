@@ -1,3 +1,4 @@
+import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
 #!/usr/bin/env python3
 import os, glob, json, select, time, threading
 
@@ -6,6 +7,11 @@ CID_SLOTS = {
     b'\x00\x52': "middle_click", b'\x00\x53': "back", b'\x00\x56': "forward",
     b'\x00\xc3': "gesture_click", b'\x00\xc4': "mode_shift", b'\x01\xa0': "haptic_panel",
 }
+
+MX_BT_PIDS = ("0000046D:0000B012", "0000046D:0000B019", "0000046D:0000B01E", "0000046D:0000B023", "0000046D:0000B028", "0000046D:0000B034", "0000046D:0000B042", "0000046D:0000B043")
+def _is_mx_bt(ut):
+    u = ut.upper()
+    return any(p in u for p in MX_BT_PIDS) or ("0000046D:" in u and "MX MASTER" in u)
 
 def _open_mx4():
     for p in sorted(glob.glob('/dev/hidraw*')):
@@ -23,7 +29,7 @@ def _open_mx4():
                             print("[MX4] Gefunden auf Bolt Slot", sl, flush=True)
                             return fd, sl
                 os.close(fd)
-            if "0000046D:0000B042" in ut:
+            if _is_mx_bt(ut):
                 return os.open(p, os.O_RDWR | os.O_NONBLOCK), 0xFF
     return None, None
 
@@ -63,7 +69,7 @@ def _init_mx4(fd, slot):
         os.write(fd, bytes([0x11, slot, 0x0C, (3 << 4) | 0x0A, (frc >> 8) & 0xFF, frc & 0xFF]) + bytes(14))
         ss = _active_ss_cfg(); threading.Thread(target=lambda: (time.sleep(0.35), queue_smartshift_cmd("apply", ss.get("on", True), ss.get("threshold", 15))), daemon=True).start()
 
-SS_CMD_FILE = "/tmp/litio_ss.json"
+SS_CMD_FILE = os.path.join(_RT, "litio_ss.json")
 _saved_ss_before_lock = None
 _cur_wheel_mode = 2
 
@@ -151,7 +157,7 @@ def _open_any_mx():
                             if len(d) >= 5 and d.startswith(bytes([0x11, sl, 0x00])) and d[4] != 0: res.append((p, sl))
                     os.close(fd)
                 except Exception: pass
-            elif any(pid in ut for pid in ("0000046D:0000B042", "0000046D:0000B034", "0000046D:0000B019")):
+            elif _is_mx_bt(ut):
                 res.append((p, 0xFF))
     return res
 
@@ -240,7 +246,7 @@ def toggle_smartshift():
     return None
 
 _rst_timer = None
-BUSY_FILE = "/tmp/litio_haptic_busy"
+BUSY_FILE = os.path.join(_RT, "litio_haptic_busy")
 def play_pulse(pattern, level, base_level=60, priority=False):
     global _rst_timer
     now = time.time()

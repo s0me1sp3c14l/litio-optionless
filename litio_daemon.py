@@ -1,8 +1,9 @@
+import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
 #!/usr/bin/env python3
 import os, sys, re, json, signal, time, select, threading, subprocess, evdev
 from pynput import mouse, keyboard
 
-sys.path.insert(0, "/opt/ai-workspace/litio-optionless")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import haptic_mx4, hover_haptic
 
 CONFIG_DIR = os.path.expanduser("~/.config/litio-optionless")
@@ -179,7 +180,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot=""):
     if sc == "smartshift_toggle" and pressed:
         haptic_mx4.queue_smartshift_cmd("toggle"); return
     if sc == "orbit_ring":
-        pid_f, cmd_f, vis_f = "/tmp/litio_orbit.pid", "/tmp/litio_orbit.cmd", "/tmp/litio_orbit.vis"
+        pid_f, cmd_f, vis_f = os.path.join(_RT, "litio_orbit.pid"), os.path.join(_RT, "litio_orbit.cmd"), os.path.join(_RT, "litio_orbit.vis")
         alive = False
         if os.path.exists(pid_f):
             try: os.kill(int(open(pid_f).read().strip()), 0); alive = True

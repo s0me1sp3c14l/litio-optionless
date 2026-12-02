@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/opt/ai-workspace/litio-optionless")
+import os, sys; APP_DIR = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, APP_DIR)
 import haptic_mx4
 #!/usr/bin/env python3
 import i18n
@@ -298,13 +298,13 @@ def ensure_daemon_running():
         out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], text=True).strip()
         if out: return
     except Exception: pass
-    subprocess.Popen(["setsid", "python3", "-u", "/opt/ai-workspace/litio-optionless/litio_daemon.py"], stdout=open("/tmp/litio.log", "a"), stderr=subprocess.STDOUT)
+    subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open("/tmp/litio.log", "a"), stderr=subprocess.STDOUT)
 
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
     def __init__(self):
         super().__init__(); ensure_daemon_running()
-        self.setWindowTitle("Litio Optionless"); self.setWindowIcon(QIcon("/opt/ai-workspace/litio-optionless/litio-icon.svg")); self.setFixedSize(1080, 700)
+        self.setWindowTitle("Litio Optionless"); self.setWindowIcon(QIcon(os.path.join(APP_DIR, "litio-icon.svg"))); self.setFixedSize(1080, 700)
         self.devices = json.load(open(DEVICES_FILE, encoding="utf-8")) if os.path.exists(DEVICES_FILE) else {"MX Master 3S": {"logid_name": "MX Master 3S", "cids": {"gesture": "0xc3", "back": "0x53", "forward": "0x56", "middle": "0x52", "mode_shift": "0xd7"}}}
         os.makedirs(CONFIG_DIR, exist_ok=True); ensure_config()
         self.config = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {"language": "de", "profiles": {"Global (Standard)": {"buttons": {}}}}
@@ -782,7 +782,7 @@ class LitioOptionlessWindow(QMainWindow):
         QTimer.singleShot(450, ensure_daemon_running)
         QTimer.singleShot(650, lambda t=thr: haptic_mx4.queue_smartshift_cmd("apply", True, t)); self.show_toast(tr("✓ Gespeichert! Profile aktiv"))
     def setup_tray(self):
-        self.tray = QSystemTrayIcon(QIcon("/opt/ai-workspace/litio-optionless/litio-icon.svg"), self); self.tray.setToolTip("LITIO"); m = QMenu(); m.addAction(tr("Öffnen"), self.showNormal); m.addAction(tr("Beenden"), QApplication.instance().quit); self.tray.setContextMenu(m)
+        self.tray = QSystemTrayIcon(QIcon(os.path.join(APP_DIR, "litio-icon.svg")), self); self.tray.setToolTip("LITIO"); m = QMenu(); m.addAction(tr("Öffnen"), self.showNormal); m.addAction(tr("Beenden"), QApplication.instance().quit); self.tray.setContextMenu(m)
         self.tray.activated.connect(lambda r: (self.showNormal(), self._center_on_screen(), self.raise_(), self.activateWindow()) if r in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)
         self.tray.show()
     def _center_on_screen(self):
