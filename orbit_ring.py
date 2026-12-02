@@ -490,7 +490,7 @@ class OrbitRingOverlay(QWidget):
             arc_r = QRectF(75, 75, 290, 290)
             st_deg = (90 - max(0, self.hovered) * (360 / max(1, len(self.slots)))) % 360
             base_val = min(100.0, float(val))
-            span = -int(round(base_val * 3.3 * 16))
+            span = -360 * 16 if (kind == "vol" and val >= 100) else -int(round(base_val * 3.3 * 16))
             p.setBrush(Qt.BrushStyle.NoBrush)
             for col_i, w_i in ((glow, 42), (edge, 33), (core, 24), (hi, 6)):
                 p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -499,7 +499,7 @@ class OrbitRingOverlay(QWidget):
                 od_pct = min(50.0, float(val) - 100.0)
                 od_span = -int(round(od_pct * 3.3 * 16))
                 flick = 0.78 + 0.22 * math.sin(time.monotonic() * 34.0)
-                for col_i, w_i in ((QColor(249, 115, 22, int(130 * flick)), 44), (QColor("#7C2D12"), 33), (QColor("#F97316"), 24), (QColor(255, 247, 237, int(235 * flick)), 7)):
+                for col_i, w_i in ((QColor(255, 30, 173, int(145 * flick)), 44), (QColor("#831843"), 33), (QColor("#FF1EAD"), 24), (QColor(253, 242, 248, int(240 * flick)), 7)):
                     p.setPen(QPen(col_i, w_i, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                     p.drawArc(arc_r, int(round(st_deg * 16)), od_span)
                 t_now = time.monotonic()
@@ -511,14 +511,14 @@ class OrbitRingOverlay(QWidget):
                     sx, sy = 220.0 + math.cos(a_rad) * r_sp, 220.0 - math.sin(a_rad) * r_sp
                     al = int(255 * (1.0 - ph))
                     p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(QColor(255, 237, 213, al) if si % 2 == 0 else QColor(251, 146, 60, al))
+                    p.setBrush(QColor(253, 242, 248, al) if si % 2 == 0 else QColor(255, 45, 180, al))
                     sz = 3.6 * (1.0 - 0.55 * ph)
                     p.drawEllipse(QPointF(sx, sy), sz, sz)
                 b_a1 = math.radians(tip_deg + 4.0)
                 b_a2 = math.radians(tip_deg - 6.0)
                 b_am = math.radians(tip_deg - 1.0 + math.sin(t_now * 47.0) * 4.5)
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(QPen(QColor(255, 251, 235, int(230 * flick)), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.setPen(QPen(QColor(255, 228, 246, int(240 * flick)), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 p.drawPolyline([QPointF(220 + math.cos(b_a1) * 134, 220 - math.sin(b_a1) * 134), QPointF(220 + math.cos(b_am) * 155, 220 - math.sin(b_am) * 155), QPointF(220 + math.cos(b_a2) * 136, 220 - math.sin(b_a2) * 136)])
             fnt = QFont("Sans", 15 if len(g_txt) > 5 else 30, QFont.Weight.Bold); fnt.setItalic(True); p.setFont(fnt)
             p.setPen(QColor("#0B0812"))
