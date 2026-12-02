@@ -3,7 +3,7 @@ import haptic_mx4
 #!/usr/bin/env python3
 import i18n
 from i18n import tr
-import sys, os, re, json, datetime, subprocess, xml.etree.ElementTree as ET
+import sys, os, re, json, copy, datetime, subprocess, xml.etree.ElementTree as ET
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
     QPushButton, QComboBox, QLineEdit, QCheckBox, QCheckBox, QMessageBox, QFrame, QStackedWidget, QListWidget,
@@ -473,6 +473,9 @@ class LitioOptionlessWindow(QMainWindow):
         if uid not in dp:
             dp[uid] = json.loads(json.dumps(self.config.get("profiles", {})))
         self.config["profiles"] = dp[uid]; self.config["active_device_uid"] = uid
+        gp = dp[uid].get("Global (Standard)", {})
+        for k in ("orbit_rings", "orbit_centers", "orbit_show_labels", "orbit_show_osd", "orbit_sys_color", "orbit_custom_color"):
+            if k in gp: self.config[k] = copy.deepcopy(gp[k]) if isinstance(gp[k], (dict, list)) else gp[k]
     def open_device(self, dev):
         self.active_dev = dev; self._ensure_dev_profiles(dev.get("uid") or dev["name"])
         if dev["name"] != "MX Master 4" and self.current_slot == "haptic_panel": self.current_slot = "gesture_click"
@@ -550,8 +553,8 @@ class LitioOptionlessWindow(QMainWindow):
         tpl_cb = QComboBox(); tpl_cb.addItem(tr("Vorlage laden...")); [tpl_cb.addItem(k) for k in orbit_ring.ORBIT_TEMPLATES]; top_o.addWidget(tpl_cb)
         rst_b = QPushButton(tr("Global nutzen")); rst_b.setObjectName("SecondaryBtn"); top_o.addWidget(rst_b); cl.addLayout(top_o)
         def _get_slots(pn):
-            pd = self.config["profiles"].get(pn, {}) if pn != "Global (Standard)" else self.config
-            raw = pd.get("orbit_rings", {}).get(slot_k) or pd.get("orbit_ring")
+            pd = self.config["profiles"].get(pn, {})
+            raw = pd.get("orbit_rings", {}).get(slot_k) or pd.get("orbit_ring") or self.config["profiles"].get("Global (Standard)", {}).get("orbit_rings", {}).get(slot_k)
             s = copy.deepcopy(raw if raw else self.config.get("orbit_rings", {}).get(slot_k) or self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
             while len(s) < 8: s.append({"icon": "vec:star", "label": "", "action": ""})
             return s
@@ -636,10 +639,10 @@ class LitioOptionlessWindow(QMainWindow):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
             else: tip_lbl.setText("")
         _upd_tip(init_act, next(iter(slots)))
-        chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config.get("orbit_show_labels", True))
-        chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config.get("orbit_show_osd", True))
-        chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(self.config.get("orbit_sys_color", False))
-        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Farbe (HEX / Alpha):")); hl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); hex_ed = QLineEdit(self.config.get("orbit_custom_color", "")); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(140); hr.addWidget(hl); hr.addWidget(hex_ed); hr.addStretch(); ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addLayout(hr); ctrl.addStretch()
+        chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_show_labels", self.config.get("orbit_show_labels", True)))
+        chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_show_osd", self.config.get("orbit_show_osd", True)))
+        chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_sys_color", self.config.get("orbit_sys_color", False)))
+        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Farbe (HEX / Alpha):")); hl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); hex_ed = QLineEdit(self.config["profiles"].get("Global (Standard)", self.config).get("orbit_custom_color", self.config.get("orbit_custom_color", ""))); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(140); hr.addWidget(hl); hr.addWidget(hex_ed); hr.addStretch(); ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addLayout(hr); ctrl.addStretch()
         def _fill_presets(pn):
             pre.blockSignals(True); pre.clear()
             plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
@@ -677,10 +680,13 @@ class LitioOptionlessWindow(QMainWindow):
         op_cb.currentTextChanged.connect(_reload_prof); tpl_cb.currentIndexChanged.connect(_apply_tpl); rst_b.clicked.connect(_reset_glob)
         def _save():
             pn = op_cb.currentText()
-            trg = self.config if pn == "Global (Standard)" else self.config["profiles"][pn]
+            trg = self.config["profiles"][pn]
             trg.setdefault("orbit_rings", {})[slot_k] = slots
             trg.setdefault("orbit_centers", {})[slot_k] = ce.text().strip()
-            self.config["orbit_show_labels"] = chk_lbl.isChecked(); self.config["orbit_show_osd"] = chk_osd.isChecked(); self.config["orbit_sys_color"] = chk_col.isChecked(); self.config["orbit_custom_color"] = hex_ed.text().strip()
+            gp = self.config["profiles"].setdefault("Global (Standard)", {})
+            for d_trg in (trg, gp, self.config):
+                d_trg["orbit_show_labels"] = chk_lbl.isChecked(); d_trg["orbit_show_osd"] = chk_osd.isChecked(); d_trg["orbit_sys_color"] = chk_col.isChecked(); d_trg["orbit_custom_color"] = hex_ed.text().strip()
+            if pn == "Global (Standard)": self.config["orbit_rings"] = copy.deepcopy(gp.get("orbit_rings", {})); self.config["orbit_centers"] = copy.deepcopy(gp.get("orbit_centers", {}))
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2); ov.deleteLater()
         sb = QPushButton(tr("Orbit speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton(tr("Abbrechen")); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)
@@ -823,6 +829,28 @@ class LitioOptionlessWindow(QMainWindow):
         self.config["profiles"] = dp[cur_u]
         json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
         QMessageBox.information(self, "LiTiO", tr("Aktuelle Einstellungen wurden als eigenständige Kopie auf alle Geräte übernommen."))
+
+    def export_profile(self):
+        it = self.prof_list.currentItem()
+        if not it: return
+        pn = it.text(); fp, _ = QFileDialog.getSaveFileName(self, tr("Profil exportieren"), f"{pn}.litio.json", "JSON (*.json)")
+        if not fp: return
+        pd = copy.deepcopy(self.config["profiles"].get(pn, {}))
+        gp = self.config["profiles"].get("Global (Standard)", {})
+        for k in ("orbit_custom_color", "orbit_sys_color", "orbit_show_labels", "orbit_show_osd"):
+            if k not in pd and k in gp: pd[k] = gp[k]
+        json.dump({"litio_profile": pn, "data": pd}, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    def import_profile(self):
+        fp, _ = QFileDialog.getOpenFileName(self, tr("Profil importieren"), "", "JSON (*.json)")
+        if not fp: return
+        raw = json.load(open(fp, encoding="utf-8"))
+        pn = raw.get("litio_profile") or os.path.splitext(os.path.basename(fp))[0]
+        pd = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+        if not isinstance(pd, dict): return
+        n, ok = QInputDialog.getText(self, tr("Profil importieren"), tr("Profilname:"), text=pn)
+        if ok and n.strip():
+            self.config["profiles"][n.strip()] = pd
+            self._sync_profiles_ui(n.strip())
 
     def dup_profile(self):
         it = self.prof_list.currentItem()
