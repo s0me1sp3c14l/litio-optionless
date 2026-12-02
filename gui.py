@@ -80,7 +80,7 @@ def query_connected_mice(devices_dict):
         return 80
     for m in MODEL_ORDER:
         if m not in devices_dict: continue
-        ml = m.lower(); pat = rf"{re.escape(ml)}(?!\s*(?:2s|3s|3|4|for))"
+        ml = m.lower(); pat = rf"{re.escape(ml)}(?!\s*(?:2s|3s|3|4|for)|s)"
         b_cnt = min(1, sum(1 for bn in bolt_l if re.search(pat, bn)))
         if b_cnt == 0 and re.search(pat, inp_low) and not re.search(pat, bt_low): b_cnt = 1
         for i in range(b_cnt):
