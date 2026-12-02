@@ -110,8 +110,8 @@ def start_mx4_bridge(on_slot):
                     process_smartshift_ipc(fd, slot)
                     r, _, _ = select.select([fd], [], [], 0.08)
                     if not r:
-                        if time.time() - last_ka >= 1.5:
-                            [os.write(fd, bytes([0x11, slot, 13, (3 << 4) | 0x0A]) + cb + b"\x03" + bytes(13)) for cb in CID_SLOTS]; last_ka = time.time()
+                        if time.time() - last_ka >= 8.0:
+                            os.write(fd, bytes([0x11, slot, 13, (3 << 4) | 0x0A, 0x01, 0xA0, 0x03]) + bytes(13)); last_ka = time.time()
                         continue
                     d = os.read(fd, 64)
                     if d.startswith(bytes([0x10, slot, 0x41])) or d.startswith(bytes([0x10, slot, 0x4B])): _init_mx4(fd, slot)

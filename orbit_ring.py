@@ -59,6 +59,48 @@ DEFAULT_SLOTS = [
     ]
 
 ORBIT_TEMPLATES = {
+    "Medien": [
+        {
+                "icon": "vec:brightness",
+                "label": "Hellligkeit",
+                "action": "XF86MonBrightnessUp"
+        },
+        {
+                "icon": "vec:next",
+                "label": "weiter",
+                "action": "XF86AudioNext"
+        },
+        {
+                "icon": "vec:mic",
+                "label": "Mikrofon",
+                "action": "mic_mute"
+        },
+        {
+                "icon": "vec:lock",
+                "label": "Sperren",
+                "action": "system_lock"
+        },
+        {
+                "icon": "vec:bolt",
+                "label": "Energie",
+                "action": "sys_power"
+        },
+        {
+                "icon": "vec:bluetooth",
+                "label": "Bluetooth",
+                "action": "sys_bluetooth"
+        },
+        {
+                "icon": "vec:volume",
+                "label": "Audio",
+                "action": "XF86AudioMute"
+        },
+        {
+                "icon": "vec:prev",
+                "label": "zurück",
+                "action": "XF86AudioPrev"
+        }
+],
     "Standard (System & Medien)": DEFAULT_SLOTS,
     "Systemsteuerung": [
         {"icon": "vec:volume", "label": "Audio", "action": "XF86AudioMute"},
