@@ -397,26 +397,42 @@ class LitioOptionlessWindow(QMainWindow):
             json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
             for k in list(self.card_widgets.keys()): self.card_widgets.pop(k).deleteLater()
             self._refresh_picker_cards(animate=False)
+    def keyPressEvent(self, e):
+        if self.root_stack.currentIndex() == 0:
+            if e.key() == Qt.Key.Key_Left: self._shift_carousel(-1); return
+            if e.key() == Qt.Key.Key_Right: self._shift_carousel(1); return
+            if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                devs = self._all_picker_devices()
+                if devs:
+                    mid = min(len(devs) - 1, self.carousel_offset + (1 if len(devs[self.carousel_offset:self.carousel_offset+3]) >= 2 else 0))
+                    self.open_device(devs[mid]); return
+        super().keyPressEvent(e)
+
     def _shift_carousel(self, delta):
         tot = len(self._all_picker_devices())
         self.carousel_offset = max(0, min(max(0, tot - 3), self.carousel_offset + delta)); self._refresh_picker_cards(animate=True)
     def _refresh_picker_cards(self, animate=True):
         for a in self._card_anims: a.stop()
         self._card_anims.clear(); devs = self._all_picker_devices(); total = len(devs); self.carousel_offset = max(0, min(max(0, total - 3), self.carousel_offset))
-        visible = devs[self.carousel_offset:self.carousel_offset + 3]; vis_uids = {d.get("uid", d["name"]) for d in visible}
+        valid_uids = {d.get("uid", d["name"]) for d in devs}
         self.btn_prev.setVisible(total > 3 and self.carousel_offset > 0); self.btn_next.setVisible(total > 3 and self.carousel_offset + 3 < total)
         for uid in list(self.card_widgets.keys()):
-            if uid not in vis_uids: w = self.card_widgets.pop(uid); w.hide(); w.deleteLater()
-        cw, ch, gap = 260, 340, 28; n = len(visible); start_x = (self.carousel_stage.width() - (n * cw + max(0, n - 1) * gap)) // 2
+            if uid not in valid_uids: w = self.card_widgets.pop(uid); w.hide(); w.deleteLater()
+        cw, ch, gap = 260, 340, 28; n = min(3, total); start_x = (self.carousel_stage.width() - (n * cw + max(0, n - 1) * gap)) // 2
         aliases = self.config.get("device_aliases", {})
-        for idx, dev in enumerate(visible):
-            uid = dev.get("uid", dev["name"]); tx, ty = start_x + idx * (cw + gap), 20; is_new = uid not in self.card_widgets
+        for idx, dev in enumerate(devs):
+            uid = dev.get("uid", dev["name"]); rel = idx - self.carousel_offset; in_view = 0 <= rel < 3
+            tx = start_x + rel * (cw + gap) if in_view else (-cw - 40 if rel < 0 else self.carousel_stage.width() + 40)
+            is_new = uid not in self.card_widgets
             card = self.card_widgets.get(uid) or DevicePickerCard(dev, self.open_device, self.carousel_stage, aliases.get(uid, ""), self._rename_device); self.card_widgets[uid] = card
             if is_new or not animate:
-                card.move(tx, ty); card.show()
+                card.move(tx, 20); card.setVisible(in_view)
             else:
-                card.show()
-                an = QPropertyAnimation(card, b"pos", self); an.setDuration(180); an.setEasingCurve(QEasingCurve.Type.OutCubic); an.setStartValue(card.pos()); an.setEndValue(QPoint(tx, ty)); an.start(); self._card_anims.append(an)
+                if in_view and not card.isVisible():
+                    card.move(start_x + (3 if rel >= 0 else -1) * (cw + gap), 20); card.show()
+                an = QPropertyAnimation(card, b"pos", self); an.setDuration(220); an.setEasingCurve(QEasingCurve.Type.OutCubic); an.setStartValue(card.pos()); an.setEndValue(QPoint(tx, 20))
+                if not in_view: an.finished.connect(card.hide)
+                an.start(); self._card_anims.append(an)
         self.btn_prev.raise_(); self.btn_next.raise_()
 
     def _poll_devices(self):
