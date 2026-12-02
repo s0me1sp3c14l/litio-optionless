@@ -586,7 +586,7 @@ if __name__ == "__main__":
         w.slots, w.hovered, w.center_act, w._c_held = (s2 if s2 else DEFAULT_SLOTS), -1, ca2, False
         w.app_icon = ic2 if ic2 else QIcon()
         w.show_labels, w.show_osd, w.use_sys_color = c2.get("orbit_show_labels", True), c2.get("orbit_show_osd", True), c2.get("orbit_sys_color", False)
-        w._gauge = None; w._born = time.monotonic(); w._ratchet_forced = False
+        w._gauge = None; w._born = time.monotonic(); w._ratchet_forced = False; w._ratchet_mode = "restore"
         pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
         w.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         if w.center_act: litio_daemon.execute_action(w.center_act, 3, True); w._c_held = True
