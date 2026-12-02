@@ -344,7 +344,7 @@ class LitioOptionlessWindow(QMainWindow):
         tl = QLabel(tr("Über") + " LiTiO"); tl.setAlignment(Qt.AlignmentFlag.AlignCenter); tl.setStyleSheet("font-size: 18px; font-weight: 800; color: #C084FC; background: transparent;"); vl.addWidget(tl)
         d1 = QLabel("a LInux raTIonal Optionless tool for Logitech® MX Devices\n\nmade with Gemini, Grass and Tea Earl Grey, hot")
         d1.setAlignment(Qt.AlignmentFlag.AlignCenter); d1.setWordWrap(True); d1.setStyleSheet("color: #E8E3F2; font-size: 13px; background: transparent;"); vl.addWidget(d1)
-        lnk = QLabel("<a href='https://github.com' style='color:#C084FC; text-decoration:none;'>GitHub · s0me1sp3c14l/litio-optionless</a><br><a href='https://die-partei.social' style='color:#C084FC; text-decoration:none;'>Mastodon · @s0me1_sp3c14l@die-partei.social</a>")
+        lnk = QLabel('<a href="https://github.com" style="color:#C084FC; text-decoration:none;">GitHub · s0me1sp3c14l/litio-optionless</a><br><a href="https://die-partei.social" style="color:#C084FC; text-decoration:none;">Mastodon · @s0me1_sp3c14l@die-partei.social</a>')
         lnk.setAlignment(Qt.AlignmentFlag.AlignCenter); lnk.setOpenExternalLinks(True); lnk.setStyleSheet("font-size: 13px; font-weight: 600; background: transparent;"); vl.addWidget(lnk)
         cp = QLabel("Chris Loth, 2026"); cp.setAlignment(Qt.AlignmentFlag.AlignCenter); cp.setStyleSheet("color: #9C94AD; font-size: 12px; background: transparent;"); vl.addWidget(cp); vl.addStretch()
         cb = QPushButton(tr("Schließen")); cb.setObjectName("AccentBtn"); cb.clicked.connect(ov.deleteLater); vl.addWidget(cb, 0, Qt.AlignmentFlag.AlignCenter); ov.show()
