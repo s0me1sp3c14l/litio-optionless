@@ -536,10 +536,10 @@ class LitioOptionlessWindow(QMainWindow):
         self.ss_lbl = QLabel(tr("SmartShift Freilauf-Schwelle: {v}").format(v=ss_val)); self.ss_lbl.setStyleSheet("font-weight: 600;"); cl.addWidget(self.ss_lbl)
         self.ss_slider = QSlider(Qt.Orientation.Horizontal); self.ss_slider.setRange(5, 50); self.ss_slider.setValue(ss_val)
         self.ss_slider.valueChanged.connect(lambda v: self.ss_lbl.setText(tr("SmartShift Freilauf-Schwelle: {v}").format(v=v))); cl.addWidget(self.ss_slider)
-        tq_val = int(self.config.get("smartshift", {}).get("torque", 50))
+        tq_val = max(10, min(100, round(int(self.config.get("smartshift", {}).get("torque", 50)) / 10) * 10))
         self.tq_lbl = QLabel(tr("Scrollrad-Widerstand (Raster-Drehmoment): {v}%").format(v=tq_val)); self.tq_lbl.setStyleSheet("font-weight: 600;"); cl.addWidget(self.tq_lbl)
-        self.tq_slider = QSlider(Qt.Orientation.Horizontal); self.tq_slider.setRange(10, 100); self.tq_slider.setValue(tq_val)
-        self.tq_slider.valueChanged.connect(lambda v: self.tq_lbl.setText(tr("Scrollrad-Widerstand (Raster-Drehmoment): {v}%").format(v=v))); cl.addWidget(self.tq_slider)
+        self.tq_slider = QSlider(Qt.Orientation.Horizontal); self.tq_slider.setRange(1, 10); self.tq_slider.setTickInterval(1); self.tq_slider.setTickPosition(QSlider.TickPosition.TicksBelow); self.tq_slider.setValue(tq_val // 10)
+        self.tq_slider.valueChanged.connect(lambda v: self.tq_lbl.setText(tr("Scrollrad-Widerstand (Raster-Drehmoment): {v}%").format(v=v * 10))); cl.addWidget(self.tq_slider)
         self.inv_scroll_cb = QCheckBox(tr("Natürliches Scrollen (Scrollrad-Richtung invertieren)")); self.inv_scroll_cb.setChecked(bool(self.config.get("invert_scroll", False))); cl.addWidget(self.inv_scroll_cb)
         self.hw_btn = QPushButton(tr("Einstellungen übernehmen & in Hardware schreiben").replace("&", "&&")); self.hw_btn.setObjectName("AccentBtn"); self.hw_btn.clicked.connect(self.apply_hw); cl.addWidget(self.hw_btn); cl.addStretch(); l.addWidget(c); return p
     def build_profiles_tab(self):
@@ -697,7 +697,7 @@ class LitioOptionlessWindow(QMainWindow):
 
     def apply_hw(self):
         ensure_daemon_running()
-        dpi = self.dpi_slider.value(); thr = self.ss_slider.value(); tq = self.tq_slider.value(); inv = self.inv_scroll_cb.isChecked()
+        dpi = self.dpi_slider.value(); thr = self.ss_slider.value(); tq = self.tq_slider.value() * 10; inv = self.inv_scroll_cb.isChecked()
         tq_hw = max(25, min(255, int(tq * 2.55)))
         self.config["dpi"] = dpi; self.config["invert_scroll"] = inv; self.config["smartshift"] = {"on": True, "threshold": thr, "torque": tq}
         json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
