@@ -251,22 +251,26 @@ SLOT_SHORTCUTS = (
 GESTURE_SHORTCUTS = tuple((l, v) for l, v in SLOT_SHORTCUTS if v not in ("gesture_mode", "orbit_ring") and "Global übernehmen" not in l)
 
 _ACTIVE_DROPPER = None
-def _pick_screen_color(cb):
-    global _ACTIVE_DROPPER
-    scr = QApplication.primaryScreen(); pm = scr.grabWindow(0); img = pm.toImage()
-    d = QWidget(); d.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
-    d.setGeometry(scr.geometry()); d.setCursor(Qt.CursorShape.CrossCursor); d.setMouseTracking(True); _ACTIVE_DROPPER = d
-    def _pe(e):
-        p = QPainter(d); p.drawPixmap(0, 0, pm); mp = d.mapFromGlobal(QCursor.pos())
-        if 0 <= mp.x() < img.width() and 0 <= mp.y() < img.height():
-            c = img.pixelColor(mp.x(), mp.y()); p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(QBrush(c)); p.drawEllipse(mp.x()+16, mp.y()+16, 26, 26)
-    def _mp(e):
+def _pick_screen_color(cb, host=None):
+    def _go():
         global _ACTIVE_DROPPER
-        if e.button() == Qt.MouseButton.LeftButton:
-            c = img.pixelColor(int(e.position().x()), int(e.position().y())); _ACTIVE_DROPPER = None; d.deleteLater(); cb(c.name(QColor.NameFormat.HexRgb).upper())
-        else: _ACTIVE_DROPPER = None; d.deleteLater()
-    d.paintEvent = _pe; d.mouseMoveEvent = lambda e: d.update(); d.mousePressEvent = _mp; d.keyPressEvent = lambda e: d.deleteLater() if e.key()==Qt.Key.Key_Escape else None
-    d.showFullScreen(); d.raise_(); d.activateWindow()
+        scr = QApplication.primaryScreen(); pm = scr.grabWindow(0); img = pm.toImage()
+        d = QWidget(); d.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        d.setGeometry(scr.geometry()); d.setCursor(Qt.CursorShape.CrossCursor); d.setMouseTracking(True); _ACTIVE_DROPPER = d
+        def _done(val=None):
+            global _ACTIVE_DROPPER
+            _ACTIVE_DROPPER = None; d.close(); d.deleteLater()
+            if host: host.show(); host.raise_(); host.activateWindow()
+            if val: cb(val)
+        def _pe(e):
+            p = QPainter(d); p.drawPixmap(0, 0, pm); mp = d.mapFromGlobal(QCursor.pos())
+            if 0 <= mp.x() < img.width() and 0 <= mp.y() < img.height():
+                c = img.pixelColor(mp.x(), mp.y()); p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(QBrush(c)); p.drawEllipse(mp.x()+16, mp.y()+16, 26, 26)
+        def _mp(e): _done(img.pixelColor(int(e.position().x()), int(e.position().y())).name(QColor.NameFormat.HexRgb).upper() if e.button()==Qt.MouseButton.LeftButton else None)
+        d.paintEvent = _pe; d.mouseMoveEvent = lambda e: d.update(); d.mousePressEvent = _mp; d.keyPressEvent = lambda e: _done() if e.key()==Qt.Key.Key_Escape else None
+        d.show(); d.raise_(); d.activateWindow()
+    if host: host.hide()
+    QTimer.singleShot(140, _go)
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
@@ -498,7 +502,7 @@ class LitioOptionlessWindow(QMainWindow):
                 b_c = QPushButton("🎨"); b_c.setFixedWidth(36); b_c.setToolTip(tr("Farbwähler")); b_c.setObjectName("SecondaryBtn")
                 b_c.clicked.connect(lambda _, e=ed, d=def_c: (c := QColorDialog.getColor(orbit_ring._parse_hex_rgba(e.text()) or d, sc, tr("Farbe wählen"), QColorDialog.ColorDialogOption.ShowAlphaChannel), e.setText(c.name(QColor.NameFormat.HexArgb if c.alpha()<255 else QColor.NameFormat.HexRgb).upper()) if c.isValid() else None))
                 b_p = QPushButton("💧"); b_p.setFixedWidth(36); b_p.setToolTip(tr("Pipette (Bildschirmfarbe aufnehmen)")); b_p.setObjectName("AccentBtn")
-                b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText))
+                b_p.clicked.connect(lambda _, e=ed: _pick_screen_color(e.setText, self))
                 rw.addWidget(b_c); rw.addWidget(b_p); sr.addLayout(rw); return ed
             is_pwr = it.get("action", "") in ("power_profile_cycle", "sys_power")
             ed_g = _mk_row("Balken & Glow-Outline (#RRGGBBAA):", "glow_color", "#A855F7", orbit_ring._special_bubble_glow(it.get("action","")) or QColor("#A855F7")) if not is_pwr else None
