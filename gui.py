@@ -514,6 +514,7 @@ class LitioOptionlessWindow(QMainWindow):
         self.gest_values = {"up": "", "down": "", "left": "", "right": "", "click": ""}; self.gest_box.setVisible(False); rl.addWidget(self.gest_box)
         self.wm_class_edit = QLineEdit(); self.wm_class_edit.setPlaceholderText("WM_CLASS (z.B. inkscape, firefox)"); rl.addWidget(self.wm_class_edit)
         sb = QPushButton(tr("Belegung speichern")); sb.setObjectName("AccentBtn"); sb.clicked.connect(self.save_current_slot); rl.addWidget(sb)
+        b_all = QPushButton(tr("📋 Für alle Modelle übernehmen")); b_all.setObjectName("SecondaryBtn"); b_all.clicked.connect(self.apply_profiles_to_all_devices); rl.addWidget(b_all)
         self.ov_box = QLabel(""); self.ov_box.setStyleSheet("background-color: #100E15; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 11px; color: #C084FC;"); self.ov_box.setWordWrap(True); rl.addWidget(self.ov_box)
         self.mx4_box = QWidget(); self.mx4_box.setStyleSheet("background: transparent; border: none;")
         ml4 = QVBoxLayout(self.mx4_box); ml4.setContentsMargins(0, 6, 0, 0); ml4.setSpacing(8)
