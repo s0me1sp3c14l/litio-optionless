@@ -474,7 +474,7 @@ class LitioOptionlessWindow(QMainWindow):
         self.mouse_vis.set_model(dev["name"]); self.foot_dev_lbl.setText(dev["name"]); self.foot_pill.set_status(dev["conn"], dev["battery"])
         is_mx4 = (dev["name"] == "MX Master 4")
         if hasattr(self, "tab_btns") and len(self.tab_btns) > 1: self.tab_btns[1].setVisible(is_mx4)
-        if not is_mx4 and hasattr(self, "stack") and self.stack.currentIndex() == 1: self.switch_tab(0)
+        if not is_mx4 and hasattr(self, "tab_stack") and self.tab_stack.currentIndex() == 1: self.switch_tab(0)
         if hasattr(self, "mx4_box"): self.mx4_box.setVisible(is_mx4 and self.current_slot == "haptic_panel")
         self.on_profile_changed(self.current_profile); self.root_stack.setCurrentIndex(1)
     def build_config_screen(self):
@@ -614,7 +614,7 @@ class LitioOptionlessWindow(QMainWindow):
         def _upd_tip(act_s, cur_slot=None):
             sp_info = orbit_ring.get_bubble_wheel_class(act_s)[1]
             is_sp = bool(sp_info)
-            wm_lbl.setVisible(is_sp); wm_cb.setVisible(is_sp); sp_col_btn.setVisible(is_sp)
+            wm_lbl.setVisible(is_sp); wm_cb.setVisible(is_sp); sp_col_btn.setVisible(True)
             if is_sp:
                 d_wm = (cur_slot or {}).get("wheel_mode") or ("ratchet" if sp_info.get("ratchet") else "freespin")
                 wi = wm_cb.findData(d_wm)
