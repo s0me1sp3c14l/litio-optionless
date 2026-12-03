@@ -177,7 +177,7 @@ def _adjust_volume_smooth(delta, show_osd):
             _write_sys_volume(nxt, osd)
     threading.Thread(target=_worker, daemon=True).start()
 
-def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""):
+def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name="", prof_name=""):
     if not sc or sc in ("none", "gesture_mode"): return
     if sc == "smartshift_toggle" and pressed:
         haptic_mx4.queue_smartshift_cmd("toggle"); return
@@ -269,7 +269,8 @@ class LitioDaemon:
         if ("orbit_ring" in wm or "litio" in wm) and self.last_prof and self.last_prof in profs:
             return cfg, profs[self.last_prof], gl
         for name, pd in profs.items():
-            if name != "Global (Standard)" and any(c in wm for c in pd.get("wm_classes", [])):
+            wmcs = [c.lower() for c in pd.get("wm_classes", []) if c] or [name.lower()]
+            if name != "Global (Standard)" and any(c in wm for c in wmcs):
                 self.last_prof = name; return cfg, pd, gl
         self.last_prof = None; return cfg, gl, gl
     def handle_slot(self, slot, pressed, dev_name=""):

@@ -559,6 +559,9 @@ class LitioOptionlessWindow(QMainWindow):
         devs.sort(key=lambda d: (order_idx.get(d["name"], 99), 0 if d.get("conn") not in ("Inaktiv", "Demo") else (1 if d.get("conn") == "Inaktiv" else 2), d.get("uid", "")))
         return devs
     def _save_cfg(self):
+        au = self.config.get("active_device_uid", "")
+        if au and "device_profiles" in self.config:
+            self.config["device_profiles"][au] = copy.deepcopy(self.config.get("profiles", {}))
         os.makedirs(CONFIG_DIR, exist_ok=True); os.chmod(CONFIG_DIR, 0o700)
         json.dump(self.config, open(PROFILES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2); os.chmod(PROFILES_FILE, 0o600)
     def _ask_confirm(self, title, text):
@@ -869,8 +872,10 @@ class LitioOptionlessWindow(QMainWindow):
         clbl = QLabel(tr("Mitte / Halten (ohne Bubble):")); clbl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); ctrl.addWidget(clbl)
         crow = QHBoxLayout(); ce_cb = QComboBox(); [ce_cb.addItem(l, v) for l, v in [(tr("Vorlage..."), ""), (tr("Strg halten (Zoom)"), "Control_L"), (tr("Leertaste (Verschieben)"), "space"), (tr("Umschalt halten"), "Shift_L"), (tr("Alt halten"), "Alt_L")]]
         ce = QLineEdit(); ce.setPlaceholderText("z. B. Control_L oder space")
-        init_c = self.config["profiles"].get(op_cb.currentText(), {}).get("orbit_center", "") if op_cb.currentText() != "Global (Standard)" else self.config.get("orbit_center", "")
-        ce.setText(init_c); ce_cb.currentIndexChanged.connect(lambda i: ce.setText(ce_cb.itemData(i)) if i > 0 else None)
+        _pd0 = self.config["profiles"].get(op_cb.currentText(), {})
+        init_c = _pd0.get("orbit_centers", {}).get(slot_k) or _pd0.get("orbit_center") or (self.config.get("orbit_centers", {}).get(slot_k, "") if op_cb.currentText() == "Global (Standard)" else "")
+        ce.setText(init_c); _ci0 = ce_cb.findData(init_c); ce_cb.setCurrentIndex(_ci0 if _ci0 >= 0 else 0)
+        ce_cb.currentIndexChanged.connect(lambda i: ce.setText(ce_cb.itemData(i)) if i > 0 else None)
         crow.addWidget(ce_cb); crow.addWidget(ce); ctrl.addLayout(crow)
         tip_lbl = QLabel(""); tip_lbl.setWordWrap(True); tip_lbl.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); ctrl.addWidget(tip_lbl)
         wm_row = QHBoxLayout(); wm_lbl = QLabel(tr("Mausrad bei Hover:")); wm_lbl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;")
@@ -994,8 +999,9 @@ class LitioOptionlessWindow(QMainWindow):
         br = QHBoxLayout(); br.addStretch()
         def _reload_prof(pn):
             slots[:] = _get_slots(pn); pad.slots = slots; pad.update(); _fill_presets(pn); _pick(pad.sel)
-            cv = self.config["profiles"].get(pn, {}).get("orbit_center", "") if pn != "Global (Standard)" else self.config.get("orbit_center", "")
-            ce.setText(cv); ce_cb.setCurrentIndex(0); st_n = _get_style(pn); chk_lbl.setChecked(st_n["show_labels"]); chk_osd.setChecked(st_n["show_osd"]); chk_col.setChecked(st_n["sys_color"]); hex_ed.setText(st_n["custom_color"])
+            _pdn = self.config["profiles"].get(pn, {})
+            cv = _pdn.get("orbit_centers", {}).get(slot_k) or _pdn.get("orbit_center") or (self.config.get("orbit_centers", {}).get(slot_k, "") if pn == "Global (Standard)" else "")
+            ce.setText(cv); _cin = ce_cb.findData(cv); ce_cb.setCurrentIndex(_cin if _cin >= 0 else 0); st_n = _get_style(pn); chk_lbl.setChecked(st_n["show_labels"]); chk_osd.setChecked(st_n["show_osd"]); chk_col.setChecked(st_n["sys_color"]); hex_ed.setText(st_n["custom_color"])
         def _apply_tpl(idx):
             data = tpl_cb.itemData(idx)
             del_tpl_b.setEnabled(bool(data and data[0] == "user"))

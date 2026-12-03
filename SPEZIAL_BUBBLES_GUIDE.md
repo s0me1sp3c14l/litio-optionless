@@ -6,7 +6,7 @@ Dieses Dokument dient als direkte Vorlage für Entwicklerinnen, Entwickler und K
 
 ## Kopierbares Übergabeprompt
 
-> **Kontext & Architektur (LiTiO – Logitech Input Tools on Linux):**
+> **Kontext & Architektur (LiTiO – Linux Input Tools & Orbit Overlay):**
 > LiTiO besteht aus drei zusammenspielenden Modulen:
 > 1. `orbit_ring.py`: Zeichnet das kreisförmige Orbit-Overlay (`OrbitRingOverlay`), verwaltet Hover-Zustände, Scrollrad-Events (`wheelEvent`), die Dial-Rotation (`_dial_deg`) sowie die visuellen Ring-Gauges (`_gauge = (kind, val, ...)`).
 > 2. `litio_daemon.py`: Führt Systembefehle aus (`execute_action`), liest/schreibt Systemwerte (PulseAudio/PipeWire `pactl`, `playerctl`, `brightnessctl`, `powerprofilesctl`, `xdotool`) und leitet Daumenrad-Impulse (`thumb_up` / `thumb_down`) bei geöffnetem Orbit an `litio_orbit.cmd` weiter.

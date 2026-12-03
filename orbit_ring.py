@@ -425,10 +425,10 @@ class OrbitRingOverlay(QWidget):
         self.setMask(outer.subtracted(inner))
         self._born = time.monotonic()
         def _on_ext_click(x, y, btn, pr):
-            if pr and time.monotonic() - self._born > 0.25:
+            if self.isVisible() and pr and btn == litio_daemon.mouse.Button.left and time.monotonic() - self._born > 0.25:
                 dx_c, dy_c = x - (self.x() + 220), y - (self.y() + 220)
-                if not (92 <= math.hypot(dx_c, dy_c) <= 212):
-                    QTimer.singleShot(0, self.close)
+                if math.hypot(dx_c, dy_c) > 212:
+                    QTimer.singleShot(0, getattr(self, "_on_hide", self.close))
         self._m_lst = litio_daemon.mouse.Listener(on_click=_on_ext_click)
         self._m_lst.daemon = True; self._m_lst.start()
 
@@ -667,16 +667,22 @@ def _profs_for_dev(cfg, dev_hint=""):
     return profs
 
 def get_active_orbit_slots(cfg, slot=""):
-    slot, _, dev_hint = slot.partition("|")
+    parts = slot.split("|")
+    slot = parts[0] if len(parts) > 0 else ""
+    dev_hint = parts[1] if len(parts) > 1 else ""
+    prof_hint = parts[2] if len(parts) > 2 else ""
     profs = _profs_for_dev(cfg, dev_hint)
     wm = litio_daemon.active_wm_class()
-    for pname, pdata in profs.items():
-        if pname == "Global (Standard)": continue
-        wmcs = tuple(c.strip().lower() for c in pdata.get("wm_classes", ()) if c.strip()) or ((pdata.get("wm_class", "").strip().lower(),) if pdata.get("wm_class", "").strip() else ())
-        if any(c in wm for c in wmcs):
-            sl = (pdata.get("orbit_rings", {}).get(slot) if slot else None) or pdata.get("orbit_ring")
-            ca = (pdata.get("orbit_centers", {}).get(slot) if slot else None) or pdata.get("orbit_center", "")
-            if sl: return sl, ca, _resolve_icon(wm, False)
+    target_p = profs.get(prof_hint) if (prof_hint and prof_hint != "Global (Standard)" and prof_hint in profs) else None
+    if target_p is None:
+        for pname, pdata in profs.items():
+            if pname == "Global (Standard)": continue
+            wmcs = tuple(c.strip().lower() for c in pdata.get("wm_classes", ()) if c.strip()) or ((pdata.get("wm_class", "").strip().lower(),) if pdata.get("wm_class", "").strip() else ())
+            if any(c in wm for c in wmcs): target_p = pdata; break
+    if target_p is not None:
+        sl = (target_p.get("orbit_rings", {}).get(slot) if slot else None) or target_p.get("orbit_ring")
+        ca = (target_p.get("orbit_centers", {}).get(slot) if slot else None) or target_p.get("orbit_center", "")
+        if sl: return sl, ca, _resolve_icon(wm, False)
     gp = profs.get("Global (Standard)", {})
     g_sl = (gp.get("orbit_rings", {}).get(slot) if slot else None) or gp.get("orbit_ring") or (cfg.get("orbit_rings", {}).get(slot) if slot else None) or cfg.get("orbit_ring", DEFAULT_SLOTS)
     g_ca = (gp.get("orbit_centers", {}).get(slot) if slot else None) or gp.get("orbit_center") or (cfg.get("orbit_centers", {}).get(slot) if slot else None) or cfg.get("orbit_center", "")
@@ -782,12 +788,16 @@ APP_ORBIT_PRESETS = {
 }
 
 def get_orbit_style(cfg, slot_name=""):
-    slot_name, _, dev_hint = slot_name.partition("|")
+    parts = slot_name.split("|")
+    slot_name = parts[0] if len(parts) > 0 else ""
+    dev_hint = parts[1] if len(parts) > 1 else ""
+    prof_hint = parts[2] if len(parts) > 2 else ""
     profs = _profs_for_dev(cfg, dev_hint)
     gp = profs.get("Global (Standard)", {})
-    wm = litio_daemon.get_active_wm_class() if hasattr(litio_daemon, "get_active_wm_class") else ""
-    pd = next((v for k, v in profs.items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
-    st = (pd.get("orbit_styles", {}).get(slot_name) or gp.get("orbit_styles", {}).get(slot_name) or cfg.get("orbit_styles", {}).get(slot_name) or {})
+    wm = litio_daemon.active_wm_class()
+    pd = profs.get(prof_hint) if (prof_hint and prof_hint != "Global (Standard)" and prof_hint in profs) else next((v for k, v in profs.items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
+    has_app_slot = bool(slot_name and pd.get("orbit_rings", {}).get(slot_name))
+    st = (pd.get("orbit_styles", {}).get(slot_name) if has_app_slot else None) or gp.get("orbit_styles", {}).get(slot_name) or cfg.get("orbit_styles", {}).get(slot_name) or {}
     return {
         "show_labels": st.get("show_labels", pd.get("orbit_show_labels", gp.get("orbit_show_labels", cfg.get("orbit_show_labels", True)))),
         "show_osd": st.get("show_osd", pd.get("orbit_show_osd", gp.get("orbit_show_osd", cfg.get("orbit_show_osd", True)))),
@@ -851,6 +861,7 @@ if __name__ == "__main__":
             elif diff_d != 0.0:
                 w._dial_deg = w._dial_target; w.update()
             w._update_hover(QCursor.pos().x(), QCursor.pos().y())
+    w._on_hide = _hide_orbit
     signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, QApplication.quit))
     t = QTimer(); t.timeout.connect(_poll_cmd); t.start(10)
     if "--daemon" not in sys.argv: _open_for_slot(slot_arg)
