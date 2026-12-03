@@ -23,3 +23,6 @@ cd litio-optionless
 
 ## Disclaimer
 Litio Optionless is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Logitech International S.A. All product names and trademarks belong to their respective owners.
+
+## Eigene Spezial-Bubbles entwickeln
+Eine Vorlage und Architektur-Übersicht für eigene Spezial-Bubbles (Klick + Scrollrad + Daumenrad + Gauge) findest du in [SPEZIAL_BUBBLES_GUIDE.md](SPEZIAL_BUBBLES_GUIDE.md).
