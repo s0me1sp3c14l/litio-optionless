@@ -677,7 +677,7 @@ def get_active_orbit_slots(cfg, slot=""):
     if target_p is None:
         for pname, pdata in profs.items():
             if pname == "Global (Standard)": continue
-            wmcs = tuple(c.strip().lower() for c in pdata.get("wm_classes", ()) if c.strip()) or ((pdata.get("wm_class", "").strip().lower(),) if pdata.get("wm_class", "").strip() else ())
+            wmcs = tuple(c.strip().lower() for c in pdata.get("wm_classes", ()) if c.strip()) or ((pdata.get("wm_class", "").strip().lower(),) if pdata.get("wm_class", "").strip() else (pname.lower(),))
             if any(c in wm for c in wmcs): target_p = pdata; break
     if target_p is not None:
         sl = (target_p.get("orbit_rings", {}).get(slot) if slot else None) or target_p.get("orbit_ring")
@@ -795,7 +795,7 @@ def get_orbit_style(cfg, slot_name=""):
     profs = _profs_for_dev(cfg, dev_hint)
     gp = profs.get("Global (Standard)", {})
     wm = litio_daemon.active_wm_class()
-    pd = profs.get(prof_hint) if (prof_hint and prof_hint != "Global (Standard)" and prof_hint in profs) else next((v for k, v in profs.items() if k != "Global (Standard)" and wm and any(c in wm for c in v.get("wm_classes", []))), gp)
+    pd = profs.get(prof_hint) if (prof_hint and prof_hint != "Global (Standard)" and prof_hint in profs) else next((v for k, v in profs.items() if k != "Global (Standard)" and wm and any(c in wm for c in ([x.lower() for x in v.get("wm_classes", []) if x] or [k.lower()]))), gp)
     has_app_slot = bool(slot_name and pd.get("orbit_rings", {}).get(slot_name))
     st = (pd.get("orbit_styles", {}).get(slot_name) if has_app_slot else None) or gp.get("orbit_styles", {}).get(slot_name) or cfg.get("orbit_styles", {}).get(slot_name) or {}
     return {

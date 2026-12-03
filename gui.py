@@ -267,17 +267,7 @@ class MouseVisualWidget(QWidget):
         mk = {"MX Master": "mx_master", "MX Master 2S": "mx_master_2s", "MX Master 3": "mx_master_3s", "MX Master 3S": "mx_master_3s", "MX Master 4": "mx_master_4"}.get(self.model, "mx_master_3s")
         sp = os.path.join(APP_DIR, f"{mk}.svg"); bw, bh = 240, 360; rx, ry, rw, rh = (w - bw) / 2.0, (h - bh) / 2.0, float(bw), float(bh)
         if os.path.exists(sp):
-            rx_xml = ET.parse(sp).getroot()
-            act_akey = self.slots.get(self.sel_slot, ("", 0, "", 0, 0))[2]
-            if act_akey:
-                for el_x in rx_xml.iter():
-                    if act_akey in el_x.get("id", ""):
-                        el_x.set("fill", "#A855F7"); el_x.set("fill-opacity", "0.35"); el_x.set("stroke", "#C084FC")
-                        if "style" in el_x.attrib:
-                            st_s = re.sub(r"fill:[^;]+", "fill:#A855F7", el_x.get("style"))
-                            st_s = re.sub(r"fill-opacity:[^;]+", "fill-opacity:0.35", st_s)
-                            el_x.set("style", st_s if "fill:" in st_s else st_s + ";fill:#A855F7;fill-opacity:0.35")
-            rnd = QSvgRenderer(QByteArray(ET.tostring(rx_xml, encoding="utf-8"))); ds = rnd.defaultSize()
+            rnd = QSvgRenderer(sp); ds = rnd.defaultSize()
             if ds.width() > 0 and ds.height() > 0: sc = min(bw / ds.width(), bh / ds.height()); rw, rh = ds.width() * sc, ds.height() * sc; rx, ry = (w - rw) / 2.0, (h - rh) / 2.0; rnd.render(p, QRectF(rx, ry, rw, rh))
         ma = self.anchors.get(mk, {})
         for slot, (side, y, a_key, fx, fy) in self.slots.items():

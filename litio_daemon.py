@@ -19,11 +19,22 @@ def ensure_config():
     if not os.path.exists(PROFILES_FILE):
         json.dump({"language": "de", "volume_step": 3, "profiles": {"Global (Standard)": {"buttons": {}, "gestures": {}}}}, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
 
+_LAST_WM = ("", 0.0)
 def active_wm_class():
+    global _LAST_WM
     try:
-        wid = subprocess.check_output(["xdotool", "getactivewindow"], stderr=subprocess.DEVNULL).decode().strip()
-        return subprocess.check_output(["xprop", "-id", wid, "WM_CLASS"], stderr=subprocess.DEVNULL).decode().lower()
-    except Exception: return ""
+        root_out = subprocess.check_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"], stderr=subprocess.DEVNULL, timeout=0.4).decode()
+        wid = next((tok for tok in root_out.split() if tok.startswith("0x") and tok != "0x0"), "")
+        if not wid:
+            wid = subprocess.check_output(["xdotool", "getactivewindow"], stderr=subprocess.DEVNULL, timeout=0.4).decode().strip()
+        if wid:
+            info = subprocess.check_output(["xprop", "-id", wid, "WM_CLASS", "_NET_WM_NAME", "WM_NAME"], stderr=subprocess.DEVNULL, timeout=0.4).decode("utf-8", "ignore").lower()
+            if info.strip():
+                _LAST_WM = (info, time.monotonic())
+                return info
+    except Exception:
+        pass
+    return _LAST_WM[0] if (time.monotonic() - _LAST_WM[1]) < 0.8 else ""
 
 def send_combo(sc):
     if sc.lower() in ("xf86audioplay","xf86audioprev","xf86audionext"):
@@ -274,7 +285,6 @@ class LitioDaemon:
                 self.last_prof = name; return cfg, pd, gl
         self.last_prof = None; return cfg, gl, gl
     def handle_slot(self, slot, pressed, dev_name=""):
-        print("SLOT:", slot, pressed, dev_name, flush=True)
         if slot in ("thumb_up", "thumb_down") and os.path.exists(os.path.join(_RT, "litio_orbit.vis")):
             if pressed: open(os.path.join(_RT, "litio_orbit.cmd"), "w").write("__DIAL_NEXT__" if slot == "thumb_down" else "__DIAL_PREV__")
             return
@@ -309,7 +319,7 @@ class LitioDaemon:
                 if not slot.startswith("thumb_") and now - self.last_tap.get(slot, 0.0) < 0.35: return
                 self.last_tap[slot] = now
             eff_sc = ("fine_vol_up" if sc == "XF86AudioRaiseVolume" else ("fine_vol_down" if sc == "XF86AudioLowerVolume" else sc)) if slot.startswith("thumb_") else sc
-            execute_action(eff_sc, cfg.get("volume_step", 3), pressed, slot=slot, dev_name=dev_name)
+            execute_action(eff_sc, cfg.get("volume_step", 3), pressed, slot=slot, dev_name=dev_name, prof_name=self.last_prof or "Global (Standard)")
 
 def run():
     d = LitioDaemon(); haptic_mx4.start_mx4_bridge(lambda sl, pr: d.handle_slot(sl, pr, "MX Master 4")); hover_haptic.start_hover_bridge(d.get_profile); known = {}; hw_acc = 0; last_f_thumb = 0.0
