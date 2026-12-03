@@ -1,6 +1,6 @@
 import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
 #!/usr/bin/env python3
-import os, glob, json, select, time, threading
+import os, glob, json, select, time, threading, subprocess, shutil
 
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
 CID_SLOTS = {
@@ -12,6 +12,113 @@ MX_BT_PIDS = ("0000046D:0000B012", "0000046D:0000B019", "0000046D:0000B01E", "00
 def _is_mx_bt(ut):
     u = ut.upper()
     return any(p in u for p in MX_BT_PIDS) or ("0000046D:" in u and "MX MASTER" in u)
+
+def _open_bolt_ctl():
+    for p in sorted(glob.glob("/dev/hidraw*")):
+        b = os.path.basename(p)
+        u, r = f"/sys/class/hidraw/{b}/device/uevent", f"/sys/class/hidraw/{b}/device/report_descriptor"
+        if os.path.exists(u) and os.path.exists(r):
+            if "C548" in open(u).read().upper() and b"\x06\x00\xff\x09\x02" in open(r, "rb").read():
+                return os.open(p, os.O_RDWR | os.O_NONBLOCK)
+    return None
+
+_BOLT_LOCK = threading.Lock()
+_BOLT_CACHE = {"ts": 0.0, "slots": [], "info": None}
+def get_active_bolt_slots(force=False):
+    now = time.monotonic()
+    if not force and now - _BOLT_CACHE["ts"] < 3.5: return list(_BOLT_CACHE["slots"])
+    if not _BOLT_LOCK.acquire(blocking=False): return list(_BOLT_CACHE["slots"])
+    try:
+        return _get_active_bolt_slots_uncached()
+    finally:
+        _BOLT_LOCK.release()
+
+def _drain_fd(fd):
+    while select.select([fd], [], [], 0.004)[0]:
+        try: os.read(fd, 64)
+        except Exception: break
+
+def _read_all_bolt_ports():
+    fd = _open_bolt_ctl()
+    if fd is None: return []
+    ports = []
+    try:
+        for sl in range(1, 7):
+            _drain_fd(fd)
+            os.write(fd, bytes([0x10, 0xFF, 0x83, 0xB5, 0x50 | sl, 0x01, 0x00]))
+            link_b = None; t0 = time.time()
+            while time.time() - t0 < 0.07:
+                if select.select([fd], [], [], 0.02)[0]:
+                    d = os.read(fd, 64)
+                    if len(d) >= 6 and d[1] == 0xFF and d[3] == 0xB5 and d[4] == (0x50 | sl):
+                        if d[2] != 0x8F: link_b = d[5]
+                        break
+            if link_b is None:
+                ports.append({"slot": sl, "name": "", "active": False, "paired": False}); continue
+            _drain_fd(fd)
+            os.write(fd, bytes([0x10, 0xFF, 0x83, 0xB5, 0x60 | sl, 0x01, 0x00]))
+            name = ""; t0 = time.time()
+            while time.time() - t0 < 0.07:
+                if select.select([fd], [], [], 0.02)[0]:
+                    d2 = os.read(fd, 64)
+                    if len(d2) >= 7 and d2[1] == 0xFF and d2[3] == 0xB5 and d2[4] == (0x60 | sl):
+                        if d2[2] != 0x8F:
+                            nlen = d2[6]
+                            name = d2[7:7 + min(nlen, len(d2) - 7)].decode("utf-8", errors="ignore").strip()
+                        break
+            if not name:
+                ports.append({"slot": sl, "name": "", "active": False, "paired": False}); continue
+            ports.append({"slot": sl, "name": name, "active": (link_b & 0x40) == 0, "paired": True})
+    except Exception: pass
+    finally: os.close(fd)
+    return ports
+
+def _get_active_bolt_slots_uncached():
+    res = [p for p in _read_all_bolt_ports() if p.get("paired") and p.get("active")]
+    _BOLT_CACHE["ts"] = time.monotonic(); _BOLT_CACHE["slots"] = list(res)
+    return res
+
+def get_bolt_dongle_info():
+    ports = _read_all_bolt_ports()
+    if not ports: return None
+    ser = ""
+    fd = _open_bolt_ctl()
+    if fd is not None:
+        try:
+            _drain_fd(fd)
+            os.write(fd, bytes.fromhex("10ff83b5030000"))
+            if select.select([fd], [], [], 0.06)[0]:
+                d = os.read(fd, 64)
+                if len(d) >= 9 and d[1] == 0xFF and d[3] == 0xB5 and d[2] != 0x8F:
+                    ser = d[5:9].hex().upper()
+        except Exception: pass
+        finally: os.close(fd)
+    uid = f"046D:C548#{ser}" if ser else "046D:C548"
+    return {"connected": True, "uid": uid, "serial": ser, "vid_pid": "046D:C548", "product": "Logi Bolt USB Receiver", "slots": ports}
+
+def unpair_bolt_slot(slot_idx):
+    sl = int(slot_idx)
+    if sl < 1 or sl > 6: return False
+    fd = _open_bolt_ctl()
+    if fd is None: return False
+    try:
+        _drain_fd(fd)
+        os.write(fd, bytes.fromhex("10ff8000000900"))
+        select.select([fd], [], [], 0.08) and os.read(fd, 64)
+        _drain_fd(fd)
+        os.write(fd, bytes.fromhex("11ff82c102") + bytes(15))
+        select.select([fd], [], [], 0.06) and os.read(fd, 64)
+        _drain_fd(fd)
+        os.write(fd, bytes([0x11, 0xFF, 0x82, 0xC1, 0x03, sl]) + bytes(14))
+        ok = False; t0 = time.time()
+        while time.time() - t0 < 0.25:
+            if select.select([fd], [], [], 0.04)[0]:
+                d = os.read(fd, 64)
+                if len(d) >= 4 and not (d[1] == 0xFF and d[2] == 0x8F): ok = True
+        _BOLT_CACHE["ts"] = 0.0
+        return ok
+    except Exception: return False
+    finally: os.close(fd)
 
 def _open_mx4():
     for p in sorted(glob.glob('/dev/hidraw*')):
@@ -30,7 +137,8 @@ def _open_mx4():
                             return fd, sl
                 os.close(fd)
             if _is_mx_bt(ut):
-                return os.open(p, os.O_RDWR | os.O_NONBLOCK), 0xFF
+                try: return os.open(p, os.O_RDWR | os.O_NONBLOCK), 0xFF
+                except OSError: continue
     return None, None
 
 def _send(feat_idx, fn, payload=b''):

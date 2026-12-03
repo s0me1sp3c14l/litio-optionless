@@ -34,7 +34,7 @@ def run_bolt_pair(status_cb):
             except BlockingIOError:
                 break
         os.write(fd, bytes.fromhex("10ff80c01e0100"))
-        status_cb("🔍 Suche MX Master 4 (30s)... Easy-Switch 3s gedrückt halten!")
+        status_cb("🔍 Suche MX-Gerät (30s)... Easy-Switch 3s gedrückt halten!")
         t0 = time.monotonic()
         paired = False
         addr = b""
@@ -43,7 +43,7 @@ def run_bolt_pair(status_cb):
         clicks = 0
         def render_steps():
             if clicks >= len(steps):
-                return f"✅ Alle {len(steps)} Klicks erfasst!\n👉 Jetzt LINKS + RECHTS gleichzeitig drücken!"
+                return f"✅ Alle {len(steps)} Passkey-Schritte eingegeben!\n👉 Zum Abschließen jetzt LINKS + RECHTS gleichzeitig drücken!"
             done = " · ".join(f"✓{s}" for s in steps[:clicks])
             cur = f"👉 SCHRITT {clicks+1}/{len(steps)}: 【 {steps[clicks]} 】"
             rest = " → ".join(steps[clicks+1:])
@@ -59,7 +59,7 @@ def run_bolt_pair(status_cb):
                 auth = pkt[18:19]
             elif hx.startswith("11ff4f") and len(pkt) >= 7 and pkt[5:6] == bytes.fromhex("01") and len(addr) == 6 and not paired:
                 paired = True
-                status_cb("🤝 MX Master 4 erkannt! Starte Passkey-Handshake...")
+                status_cb("🤝 MX-Gerät erkannt! Starte Passkey-Handshake...")
                 os.write(fd, bytes.fromhex("11ff82c10100") + addr + auth + bytes.fromhex("0a") + bytes(6))
             elif hx.startswith("11ff4d") and len(pkt) >= 10:
                 pk = pkt[4:10].decode("ascii", errors="ignore")
@@ -73,15 +73,20 @@ def run_bolt_pair(status_cb):
                 if ev == "01":
                     clicks += 1
                     status_cb(render_steps())
-                elif ev == "04":
+                elif ev == "04" and clicks < len(steps):
                     clicks = 0
                     status_cb("↺ Zurückgesetzt – starte von vorn:\n" + render_steps())
             elif paired and hx.startswith("11ff54") and len(pkt) >= 12:
                 st = pkt[3:5].hex()
                 if st == "0200":
-                    sl = pkt[11:12].hex()
-                    add_bolt_device("MX Master 4")
-                    status_cb(f"✅ MX Master 4 erfolgreich auf Slot {sl} mit Logi Bolt gekoppelt!")
+                    sl = pkt[11:12].hex(); d_nm = "MX-Gerät"
+                    try:
+                        import haptic_mx4
+                        inf = haptic_mx4.get_bolt_dongle_info() or {}
+                        d_nm = next((x["name"] for x in inf.get("slots", []) if x.get("slot") == int(sl, 16) and x.get("name")), "MX-Gerät")
+                    except Exception: pass
+                    add_bolt_device(d_nm)
+                    status_cb(f"✅ {d_nm} erfolgreich auf Slot {sl} mit Logi Bolt gekoppelt!")
                     return
                 elif st.startswith("02"):
                     paired = False

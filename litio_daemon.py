@@ -13,7 +13,9 @@ HOLD_MAP = {"Control_L": keyboard.Key.ctrl_l, "Control_R": keyboard.Key.ctrl_r, 
 KB = keyboard.Controller()
 
 def ensure_config():
-    os.makedirs(CONFIG_DIR, exist_ok=True)
+    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+    try: os.chmod(CONFIG_DIR, 0o700)
+    except Exception: pass
     if not os.path.exists(PROFILES_FILE):
         json.dump({"language": "de", "volume_step": 3, "profiles": {"Global (Standard)": {"buttons": {}, "gestures": {}}}}, open(PROFILES_FILE, "w", encoding="utf-8"), indent=2)
 
@@ -256,10 +258,13 @@ class LitioDaemon:
         cfg = json.load(open(PROFILES_FILE, encoding="utf-8")); wm = active_wm_class()
         profs = cfg.get("profiles", {})
         if dev_name:
-            dl = dev_name.lower()
-            for uid, dprofs in cfg.get("device_profiles", {}).items():
-                m_base = uid.split("|")[0].lower()
-                if m_base in dl or dl in m_base: profs = dprofs; break
+            dl = dev_name.lower(); dp = cfg.get("device_profiles", {}); au = cfg.get("active_device_uid", "")
+            if au and au in dp and (au.split("|")[0].lower() in dl or dl in au.split("|")[0].lower()):
+                profs = dp[au]
+            else:
+                for uid, dprofs in dp.items():
+                    m_base = uid.split("|")[0].lower()
+                    if m_base in dl or dl in m_base: profs = dprofs; break
         gl = profs.get("Global (Standard)", {})
         if ("orbit_ring" in wm or "litio" in wm) and self.last_prof and self.last_prof in profs:
             return cfg, profs[self.last_prof], gl
@@ -269,9 +274,14 @@ class LitioDaemon:
         self.last_prof = None; return cfg, gl, gl
     def handle_slot(self, slot, pressed, dev_name=""):
         print("SLOT:", slot, pressed, dev_name, flush=True)
+        if slot in ("thumb_up", "thumb_down") and os.path.exists(os.path.join(_RT, "litio_orbit.vis")):
+            if pressed: open(os.path.join(_RT, "litio_orbit.cmd"), "w").write("__DIAL_NEXT__" if slot == "thumb_down" else "__DIAL_PREV__")
+            return
         cfg, pd, gl = self.get_profile(dev_name)
-        if pressed: sc = pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, ""); self.slot_sc[slot] = sc
-        else: sc = self.slot_sc.pop(slot, pd.get("buttons", {}).get(slot) or gl.get("buttons", {}).get(slot, ""))
+        p_b = pd.get("buttons", {}).get(slot, "")
+        eff_sc = p_b if p_b not in ("", None, "none") else gl.get("buttons", {}).get(slot, "")
+        if pressed: sc = eff_sc; self.slot_sc[slot] = sc
+        else: sc = self.slot_sc.pop(slot, eff_sc)
         if sc == "gesture_mode":
             gcfg = (pd.get("gestures", {}).get(slot) if pd.get("gestures", {}).get(slot) else None) or gl.get("gestures", {}).get(slot) or {}
             if pressed:
