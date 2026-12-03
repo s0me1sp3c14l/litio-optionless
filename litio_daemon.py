@@ -37,15 +37,15 @@ def active_wm_class():
     return _LAST_WM[0] if (time.monotonic() - _LAST_WM[1]) < 0.8 else ""
 
 def send_combo(sc):
-    if sc.lower() in ("xf86audioplay","xf86audioprev","xf86audionext"):
-        cmd = {"xf86audioplay":"play-pause","xf86audioprev":"previous","xf86audionext":"next"}[sc.lower()]
+    if sc.lower() in ("xf86audioplay","sys_media","xf86audioprev","xf86audionext","media_seek_fwd","media_seek_back"):
+        cmd = {"xf86audioplay":"play-pause","sys_media":"play-pause","xf86audioprev":"previous","xf86audionext":"next","media_seek_fwd":"position 5+","media_seek_back":"position 5-"}[sc.lower()]
         pls = subprocess.getoutput("playerctl -l 2>/dev/null").splitlines()
         wm = active_wm_class()
         keys = ["firefox", "chromium", "chrome", "brave", "vivaldi", "spotify", "rhythmbox", "vlc", "mpv"]
         fg = next((k for k in keys if k in wm), None)
         target = next((x for x in pls if fg and fg in x.lower()), None) if fg else None
         if not target: target = next((x for x in pls if "rhythmbox" in x.lower()), None)
-        subprocess.Popen(["playerctl", "-p", target, cmd] if target else ["playerctl", cmd]); return
+        subprocess.Popen(["playerctl", "-p", target, *cmd.split()] if target else ["playerctl", *cmd.split()]); return
     parts = [p.strip() for p in sc.split("+") if p.strip()]
     mod_map = {"ctrl": keyboard.Key.ctrl_l, "control_l": keyboard.Key.ctrl_l, "alt": keyboard.Key.alt_l, "alt_l": keyboard.Key.alt_l, "shift": keyboard.Key.shift_l, "super_l": keyboard.Key.cmd}
     sp_map = {"up": keyboard.Key.up, "down": keyboard.Key.down, "left": keyboard.Key.left, "right": keyboard.Key.right, "return": keyboard.Key.enter, "escape": keyboard.Key.esc, "tab": keyboard.Key.tab, "backspace": keyboard.Key.backspace, "delete": keyboard.Key.delete, "space": keyboard.Key.space, "plus": "+", "minus": "-", "percent": "%", "bracketleft": "[", "bracketright": "]", "xf86audioprev": keyboard.Key.media_previous, "xf86audionext": keyboard.Key.media_next, "xf86audioplay": keyboard.Key.media_play_pause}

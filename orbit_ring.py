@@ -174,7 +174,7 @@ class SpecialBubblePreview(QWidget):
         pwr_cols = [_parse_hex_rgba(self.item.get(k, "")) or QColor(d) for k, d in (("pwr_low_color","#22C55E"),("pwr_mid_color","#EAB308"),("pwr_high_color","#EF4444"))]
         c = pwr_cols[self._pwr_idx] if is_pwr else (_special_bubble_glow(act, None, self.item.get("glow_color", ""), self.item) or QColor("#A855F7"))
         p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, 255))); p.drawRoundedRect(4, 4, 187, 187, 18, 18)
-        has_g = bool(get_bubble_wheel_class(act)[1]); t_now = time.monotonic()
+        has_g = bool(get_bubble_wheel_class(act)[1]) and act not in ("sys_media", "media_seek_fwd", "media_seek_back"); t_now = time.monotonic()
         if has_g:
             cx, cy, gr, deg = 16.0, 170.0, 122.0, 66.0
             arc_r = QRectF(cx - gr, cy - gr, gr * 2, gr * 2); p.setBrush(Qt.BrushStyle.NoBrush)
@@ -208,6 +208,14 @@ class SpecialBubblePreview(QWidget):
         bh_c = (_parse_hex_rgba(self.item.get("overdrive_bubble_color", "")) or QColor("#FF1EAD")) if (is_vol and self.item.get("overdrive_enabled", True)) else c
         p.setPen(QPen(QColor(bh_c.red(), bh_c.green(), bh_c.blue(), 105), 10.0)); p.drawEllipse(QPointF(bx, by), rb, rb)
         p.setPen(QPen(bh_c, 2.5)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx, by), rb, rb)
+        if act == "sys_media":
+            sc1 = _parse_hex_rgba(self.item.get("seek_color_1", "")) or QColor("#06B6D4")
+            sc2 = _parse_hex_rgba(self.item.get("seek_color_2", "")) or QColor("#EC4899")
+            sr = QRectF(bx - rb, by - rb, rb * 2, rb * 2); p.setBrush(Qt.BrushStyle.NoBrush)
+            for idx_s, sc_i in enumerate((sc1, sc2)):
+                st_a = 45 + idx_s * 180
+                p.setPen(QPen(QColor(sc_i.red(), sc_i.green(), sc_i.blue(), 110), 8.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(sr, st_a * 16, 130 * 16)
+                p.setPen(QPen(sc_i, 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(sr, st_a * 16, 130 * 16)
         draw_orbit_icon(p, QRectF(bx-rb, by-rb, rb*2, rb*2), self.item.get("icon", "vec:volume"), QColor("#FFFFFF"), 21)
         if is_pwr:
             p.setFont(QFont("Sans", 11, QFont.Weight.Bold)); p.setPen(QColor("#D8CEE8")); p.drawText(QRectF(14, 152, 92, 26), Qt.AlignmentFlag.AlignLeft, f"Stufe {self._pwr_idx+1}/3")
@@ -330,6 +338,7 @@ WHEEL_BUBBLE_CLASSES = {
     "mic_vol":       {"actions": ("mic_mute", "mic_vol_up", "mic_vol_down"), "up": "mic_vol_up", "down": "mic_vol_down", "delay": 60, "ratchet": False},
     "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
     "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
+    "media_seek":    {"actions": ("sys_media", "media_seek_fwd", "media_seek_back"), "up": "media_seek_fwd", "down": "media_seek_back", "delay": 55, "ratchet": False},
 }
 
 def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None):
@@ -339,6 +348,8 @@ def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None)
         if gauge_state and gauge_state[0] == "vol" and gauge_state[1] > 100 and it.get("overdrive_enabled", True):
             return _parse_hex_rgba(it.get("overdrive_bubble_color", "")) or _parse_hex_rgba(it.get("overdrive_color", "")) or QColor("#FF1EAD")
         return c or QColor("#A855F7")
+    if act_s in ("sys_media", "media_seek_fwd", "media_seek_back"):
+        return c or _parse_hex_rgba(it.get("seek_color_1", "")) or QColor("#06B6D4")
     if act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
         return c or QColor("#0EA5E9")
     if act_s in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
@@ -411,7 +422,16 @@ class OrbitRingOverlay(QWidget):
     def __init__(self, slots, center_act="", app_icon=None, show_labels=True, show_osd=True, use_sys_color=False, custom_color=""):
         super().__init__()
         self.slots, self.hovered, self.center_act, self._c_held, self._dial_deg, self._dial_target = slots if slots else DEFAULT_SLOTS, -1, center_act, False, 0.0, 0.0
-        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; self.custom_color = custom_color; self.custom_color = custom_color; _pt = QTimer(self); _pt.timeout.connect(lambda: self.update() if getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)) else None); _pt.start(45)
+        self.app_icon = app_icon if app_icon else QIcon(); self.show_labels = show_labels; self.show_osd = show_osd; self.use_sys_color = use_sys_color; self.custom_color = custom_color
+        def _tick_anim():
+            sv = getattr(self, "_seek_spin_v", 0.0)
+            if abs(sv) > 0.2:
+                self._seek_spin_deg = (getattr(self, "_seek_spin_deg", 0.0) + sv) % 360.0
+                self._seek_spin_v = sv * 0.86
+                self.update()
+            elif getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)):
+                self.update()
+        _pt = QTimer(self); _pt.timeout.connect(_tick_anim); _pt.start(35)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -555,6 +575,9 @@ class OrbitRingOverlay(QWidget):
                             if osd: litio_daemon.subprocess.Popen(["notify-send", "-t", "1200", "-h", "string:x-canonical-private-synchronous:litio-pwr", "Power Profile", nxt])
                     threading.Thread(target=_step_pwr, daemon=True).start(); return
                 act_w = sp["up"] if up else sp["down"]
+                if act_w in ("media_seek_fwd", "media_seek_back"):
+                    self._seek_spin_v = max(-42.0, min(42.0, getattr(self, "_seek_spin_v", 0.0) + (-24.0 if act_w == "media_seek_fwd" else 24.0)))
+                    self.update()
                 litio_daemon.execute_action(act_w, 3, True, show_osd=self.show_osd)
                 if act_w in ("bri_up", "bri_down", "fine_vol_up", "fine_vol_down"):
                     is_b = act_w.startswith("bri_")
@@ -642,6 +665,15 @@ class OrbitRingOverlay(QWidget):
                 p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
             p.setBrush(QBrush(rg))
             p.drawEllipse(QPointF(bx, by), rb, rb)
+            if act and item.get("action", "") == "sys_media":
+                sc1 = _parse_hex_rgba(item.get("seek_color_1", "")) or QColor("#06B6D4")
+                sc2 = _parse_hex_rgba(item.get("seek_color_2", "")) or QColor("#EC4899")
+                sr = QRectF(bx - rb, by - rb, rb * 2, rb * 2); p.setBrush(Qt.BrushStyle.NoBrush)
+                sd = getattr(self, "_seek_spin_deg", 0.0)
+                for idx_s, sc_i in enumerate((sc1, sc2)):
+                    st_a = int(round((sd + idx_s * 180.0) * 16))
+                    p.setPen(QPen(QColor(sc_i.red(), sc_i.green(), sc_i.blue(), 115), 9.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(sr, st_a, 132 * 16)
+                    p.setPen(QPen(sc_i, 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(sr, st_a, 132 * 16)
             draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
 
         if not getattr(self, "show_labels", True): return
