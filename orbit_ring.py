@@ -12,7 +12,7 @@ import haptic_mx4, litio_daemon, i18n
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
 PID_FILE = os.path.join(_RT, "litio_orbit.pid")
 import time
-VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","System / Zahnrad"),("vec:laptop","Laptop / System"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit")]
+VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","System / Zahnrad"),("vec:laptop","Laptop / System"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit"),("vec:pin","Anheften / Pin")]
 
 def draw_orbit_icon(p, rect, icon_str, col, px=22):
     if not str(icon_str).startswith("vec:"):
@@ -44,6 +44,7 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
     elif k == "lock": p.drawRoundedRect(QRectF(cx-r*0.55,cy-r*0.12,r*1.1,r*0.88),3,3); p.drawArc(QRectF(cx-r*0.34,cy-r*0.72,r*0.68,r*0.85),0*16,180*16)
     elif k == "search": p.drawEllipse(QPointF(cx-r*0.15,cy-r*0.15),r*0.48,r*0.48); p.drawLine(QPointF(cx+r*0.2,cy+r*0.2),QPointF(cx+r*0.72,cy+r*0.72))
     elif k == "folder": p.drawPolygon([QPointF(cx-r*0.75,cy-r*0.55),QPointF(cx-r*0.15,cy-r*0.55),QPointF(cx+r*0.05,cy-r*0.32),QPointF(cx+r*0.75,cy-r*0.32),QPointF(cx+r*0.75,cy+r*0.62),QPointF(cx-r*0.75,cy+r*0.62)])
+    elif k == "pin": p.drawLine(QPointF(cx-r*0.35,cy-r*0.55),QPointF(cx+r*0.35,cy-r*0.55)); p.drawLine(QPointF(cx-r*0.22,cy-r*0.55),QPointF(cx-r*0.32,cy+r*0.05)); p.drawLine(QPointF(cx+r*0.22,cy-r*0.55),QPointF(cx+r*0.32,cy+r*0.05)); p.drawLine(QPointF(cx-r*0.52,cy+r*0.05),QPointF(cx+r*0.52,cy+r*0.05)); p.drawLine(QPointF(cx,cy+r*0.05),QPointF(cx,cy+r*0.72))
     elif k == "bolt": p.drawPolygon([QPointF(cx+r*0.15,cy-r*0.8),QPointF(cx-r*0.45,cy+r*0.08),QPointF(cx+r*0.02,cy+r*0.08),QPointF(cx-r*0.15,cy+r*0.8),QPointF(cx+r*0.45,cy-r*0.08),QPointF(cx-r*0.02,cy-r*0.08)])
     else: p.drawEllipse(QPointF(cx,cy),r*0.65,r*0.65); p.drawEllipse(QPointF(cx,cy),r*0.18,r*0.18)
     p.restore()
@@ -174,7 +175,7 @@ class SpecialBubblePreview(QWidget):
         pwr_cols = [_parse_hex_rgba(self.item.get(k, "")) or QColor(d) for k, d in (("pwr_low_color","#22C55E"),("pwr_mid_color","#EAB308"),("pwr_high_color","#EF4444"))]
         c = pwr_cols[self._pwr_idx] if is_pwr else (_special_bubble_glow(act, None, self.item.get("glow_color", ""), self.item) or QColor("#A855F7"))
         p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, 255))); p.drawRoundedRect(4, 4, 187, 187, 18, 18)
-        has_g = bool(get_bubble_wheel_class(act)[1]) and act not in ("sys_media", "media_seek_fwd", "media_seek_back"); t_now = time.monotonic()
+        has_g = bool(get_bubble_wheel_class(act)[1]) and act not in ("sys_media", "media_seek_fwd", "media_seek_back", "orbit_pin"); t_now = time.monotonic()
         if has_g:
             cx, cy, gr, deg = 16.0, 170.0, 122.0, 66.0
             arc_r = QRectF(cx - gr, cy - gr, gr * 2, gr * 2); p.setBrush(Qt.BrushStyle.NoBrush)
@@ -348,6 +349,8 @@ def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None)
         if gauge_state and gauge_state[0] == "vol" and gauge_state[1] > 100 and it.get("overdrive_enabled", True):
             return _parse_hex_rgba(it.get("overdrive_bubble_color", "")) or _parse_hex_rgba(it.get("overdrive_color", "")) or QColor("#FF1EAD")
         return c or QColor("#A855F7")
+    if act_s == "orbit_pin":
+        return c or QColor("#F59E0B")
     if act_s in ("sys_media", "media_seek_fwd", "media_seek_back"):
         return c or _parse_hex_rgba(it.get("seek_color_1", "")) or QColor("#06B6D4")
     if act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
@@ -445,6 +448,7 @@ class OrbitRingOverlay(QWidget):
         self.setMask(outer.subtracted(inner))
         self._born = time.monotonic()
         def _on_ext_click(x, y, btn, pr):
+            if getattr(self, "_pinned", False): return
             if self.isVisible() and pr and btn in (litio_daemon.mouse.Button.left, litio_daemon.mouse.Button.right, litio_daemon.mouse.Button.middle) and time.monotonic() - self._born > 0.25:
                 dx_c, dy_c = x - (self.x() + 220), y - (self.y() + 220)
                 if math.hypot(dx_c, dy_c) > 212:
@@ -489,14 +493,56 @@ class OrbitRingOverlay(QWidget):
             if idx >= 0: threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
             self.update()
 
+    def _write_vis_state(self):
+        if getattr(self, "_pinned", False): return
+        tag = getattr(self, "_vis_tag", "default")
+        open(os.path.join(_RT, "litio_orbit.vis"), "w").write(f"{tag}@{self.x()},{self.y()}@{self.center_act}")
     def trigger_and_close(self):
         if self.hovered >= 0:
             act = self.slots[self.hovered].get("action", "")
+            if act == "orbit_pin":
+                self._pinned = not getattr(self, "_pinned", False)
+                if callable(getattr(self, "_on_pin_toggle", None)):
+                    self._on_pin_toggle(self, self._pinned)
+                else:
+                    self._write_vis_state()
+                threading.Thread(target=lambda: haptic_mx4.play_haptic(1 if self._pinned else 0), daemon=True).start()
+                self.update(); return
+            if getattr(self, "_pinned", False):
+                litio_daemon.execute_action(act, 3, True); self.update(); return
             self.hide(); QApplication.processEvents(); litio_daemon.execute_action(act, 3, True)
-        self._sync_ratchet(False, sync_now=True); QApplication.quit()
+        self._sync_ratchet(False, sync_now=True); getattr(self, "_on_hide", self.hide)()
 
-    def mouseMoveEvent(self, ev): self._update_hover(int(ev.globalPosition().x()), int(ev.globalPosition().y()))
-    def mousePressEvent(self, ev): self.trigger_and_close() if (ev.button() == Qt.MouseButton.LeftButton and self.hovered >= 0) else (self._sync_ratchet(False, sync_now=True), QApplication.quit())
+    def mouseMoveEvent(self, ev):
+        gp = ev.globalPosition().toPoint()
+        if getattr(self, "_pinned", False) and getattr(self, "_drag_off", None) is not None and (ev.buttons() & Qt.MouseButton.LeftButton):
+            if getattr(self, "_dragging", False) or (gp - self._press_pos).manhattanLength() > 6:
+                self._dragging = True
+                self.move(gp - self._drag_off)
+                self._write_vis_state()
+                return
+        self._update_hover(gp.x(), gp.y())
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.MouseButton.LeftButton:
+            if getattr(self, "_pinned", False):
+                self._press_pos = ev.globalPosition().toPoint()
+                self._drag_off = self._press_pos - self.pos()
+                self._dragging = False
+                return
+            if self.hovered >= 0:
+                self.trigger_and_close()
+                if getattr(self, "_pinned", False): self._just_pinned = True
+            else: self._sync_ratchet(False, sync_now=True); getattr(self, "_on_hide", self.hide)()
+        elif not getattr(self, "_pinned", False):
+            self._sync_ratchet(False, sync_now=True); getattr(self, "_on_hide", self.hide)()
+    def mouseReleaseEvent(self, ev):
+        if ev.button() == Qt.MouseButton.LeftButton and getattr(self, "_pinned", False):
+            if getattr(self, "_just_pinned", False):
+                self._just_pinned = False; return
+            was_drag = getattr(self, "_dragging", False)
+            self._drag_off = None; self._dragging = False
+            if not was_drag and self.hovered >= 0:
+                self.trigger_and_close()
     def _refresh_gauge(self):
         if not (0 <= self.hovered < len(self.slots)): self._gauge = None; return
         act = self.slots[self.hovered].get("action", "")
@@ -653,7 +699,8 @@ class OrbitRingOverlay(QWidget):
             c_in, c_mid, c_out = QColor(base_c), QColor(base_c), QColor(base_c)
             has_fa = act and len(str(item.get("fill_color","")).strip().lstrip("#"))==8; a0 = base_c.alpha() if has_fa else int((244 if act else 226)*asc); c_in.setAlpha(a0); c_mid.setAlpha(int(a0*(0.844 if act else 0.805))); c_out.setAlpha(int(a0*(0.566 if act else 0.509)))
             rg.setColorAt(0.0, c_in); rg.setColorAt(0.65, c_mid); rg.setColorAt(1.0, c_out)
-            sp_glow = (_special_bubble_glow(item.get("action", ""), getattr(self, "_gauge", None), item.get("glow_color", "")) or QColor(th["bub_act_pen"])) if act else None
+            is_pinned_b = (item.get("action", "") == "orbit_pin" and getattr(self, "_pinned", False))
+            sp_glow = (_special_bubble_glow(item.get("action", ""), getattr(self, "_gauge", None), item.get("glow_color", "")) or QColor(th["bub_act_pen"])) if (act or is_pinned_b) else None
             if sp_glow:
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 g_out, g_in = QColor(sp_glow), QColor(sp_glow)
@@ -674,7 +721,9 @@ class OrbitRingOverlay(QWidget):
                     st_a = int(round((sd + idx_s * 180.0) * 16))
                     p.setPen(QPen(QColor(sc_i.red(), sc_i.green(), sc_i.blue(), 115), 9.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(sr, st_a, 132 * 16)
                     p.setPen(QPen(sc_i, 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)); p.drawArc(sr, st_a, 132 * 16)
-            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), QColor("#FFFFFF") if act else th["lbl_act"], 23 if act else 21)
+            if is_pinned_b:
+                p.setBrush(Qt.BrushStyle.NoBrush); p.setPen(QPen(sp_glow, 2.0)); p.drawEllipse(QPointF(bx, by), rb - 5, rb - 5)
+            draw_orbit_icon(p, QRectF(bx - rb, by - rb, rb * 2, rb * 2), item.get("icon", "vec:star"), sp_glow if (is_pinned_b and not act) else (QColor("#FFFFFF") if act else th["lbl_act"]), 23 if act else 21)
 
         if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
@@ -854,23 +903,54 @@ if __name__ == "__main__":
     cfg = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
     slot_arg = next((a for a in sys.argv[1:] if a != "--daemon"), "")
     sl, ca, ic = get_active_orbit_slots(cfg, slot_arg)
-    w = OrbitRingOverlay(sl, ca, ic, cfg.get("orbit_show_labels", True), cfg.get("orbit_show_osd", True), cfg.get("orbit_sys_color", False), cfg.get("orbit_custom_color", ""))
-    w.close = w.hide
+    pinned_orbits = []
+    def _bind_overlay(ov):
+        ov.close = ov.hide
+        def _pin_cb(inst, is_p):
+            if is_p:
+                if inst not in pinned_orbits: pinned_orbits.append(inst)
+                try: os.remove(os.path.join(_RT, "litio_orbit.vis"))
+                except Exception: pass
+                inst._release_center()
+            else:
+                global w
+                if inst in pinned_orbits: pinned_orbits.remove(inst)
+                if w is not inst and w.isVisible() and not getattr(w, "_pinned", False):
+                    w.hide(); w._sync_ratchet(False); w._release_center()
+                w = inst
+                w._pinned = False; w._just_pinned = False; w._born = time.monotonic()
+                if w.center_act and not w._c_held: litio_daemon.execute_action(w.center_act, 3, True); w._c_held = True
+                w._write_vis_state(); w.update()
+        ov._on_pin_toggle = _pin_cb
+        return ov
+    w = _bind_overlay(OrbitRingOverlay(sl, ca, ic, cfg.get("orbit_show_labels", True), cfg.get("orbit_show_osd", True), cfg.get("orbit_sys_color", False), cfg.get("orbit_custom_color", "")))
     def _open_for_slot(s_name):
+        global w
+        req_tag = s_name or "default"
+        same_pinned = next((ov for ov in pinned_orbits if getattr(ov, "_vis_tag", "default") == req_tag), None)
+        if same_pinned is not None:
+            same_pinned._pinned = False
+            _pin_cb_ref = getattr(same_pinned, "_on_pin_toggle", None)
+            if callable(_pin_cb_ref): _pin_cb_ref(same_pinned, False)
+            threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
+            return
+        if getattr(w, "_pinned", False):
+            w = _bind_overlay(OrbitRingOverlay(sl, ca, ic, cfg.get("orbit_show_labels", True), cfg.get("orbit_show_osd", True), cfg.get("orbit_sys_color", False), cfg.get("orbit_custom_color", "")))
+            w._on_hide = _hide_orbit
         c2 = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {}
         s2, ca2, ic2 = get_active_orbit_slots(c2, s_name)
         w.slots, w.hovered, w.center_act, w._c_held = (s2 if s2 else DEFAULT_SLOTS), -1, ca2, False
         w.app_icon = ic2 if ic2 else QIcon()
         st2 = get_orbit_style(c2, s_name); w.show_labels, w.show_osd, w.use_sys_color, w.custom_color = st2["show_labels"], st2["show_osd"], st2["sys_color"], st2["custom_color"]
-        w._gauge = None; w._born = time.monotonic(); w._ratchet_forced = False; w._ratchet_mode = "restore"; w._dial_deg = 0.0; w._dial_target = 0.0
+        w._gauge = None; w._born = time.monotonic(); w._ratchet_forced = False; w._ratchet_mode = "restore"; w._dial_deg = 0.0; w._dial_target = 0.0; w._pinned = False; w._vis_tag = s_name or "default"
         pos = QCursor.pos(); scr = QApplication.primaryScreen().availableGeometry()
         w.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         if w.center_act: litio_daemon.execute_action(w.center_act, 3, True); w._c_held = True
         w.update(); w.show(); w.raise_()
-        open(os.path.join(_RT, "litio_orbit.vis"), "w").write(f"{s_name or 'default'}@{w.x()},{w.y()}@{w.center_act}")
+        w._write_vis_state()
     def _hide_orbit():
         if w.isVisible():
-            w.hide(); w._sync_ratchet(False); w._release_center()
+            w._pinned = False; w.hide(); w._sync_ratchet(False); w._release_center()
         try: os.remove(os.path.join(_RT, "litio_orbit.vis"))
         except Exception: pass
     def _poll_cmd():

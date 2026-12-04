@@ -48,10 +48,11 @@ DEVICES_FILE = os.path.join(APP_DIR, "devices.json")
 ANCHORS_FILE = os.path.join(APP_DIR, "callout_anchors.json")
 MODEL_ORDER = ["MX Master", "MX Master 2S", "MX Master 3", "MX Master 3S", "MX Master 4"]
 ACTION_LABELS = {"gesture_click": tr("Daumen-Gestentaste"), "back": tr("Zurück-Taste"), "forward": tr("Vorwärts-Taste"), "thumb_up": tr("Daumenrad Hoch"), "thumb_down": tr("Daumenrad Runter"), "middle_click": tr("Scrollrad-Klick"), "mode_shift": tr("Modus-Taste"), "haptic_panel": tr("Haptik-Panel")}
-PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln"), "ctrl+alt+left"), (tr("Desktop rechts wechseln"), "ctrl+alt+right"), (tr("Helligkeit hoch"), "XF86MonBrightnessUp"), (tr("Helligkeit runter"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Media (Play/Pause & Spulen)"), "sys_media"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
+PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln"), "ctrl+alt+left"), (tr("Desktop rechts wechseln"), "ctrl+alt+right"), (tr("Helligkeit hoch"), "XF86MonBrightnessUp"), (tr("Helligkeit runter"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Media (Play/Pause & Spulen)"), "sys_media"), (tr("Orbit anheften (Pin & Verschieben)"), "orbit_pin"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
 BUBBLE_SPECIAL_LABELS = {
     "sys_sound": tr("Audio"),
     "sys_media": tr("Media (Play/Pause & Spulen)"),
+    "orbit_pin": tr("Orbit anheften (Pin & Verschieben)"),
     "mic_mute": tr("Mikrofon"),
     "sys_display": tr("Bildschirmhelligkeit"),
     "power_profile_cycle": tr("Energieprofil umschalten"),
@@ -334,7 +335,7 @@ def _populate_action_combo(cb, items, is_bubble=False):
     allowed = set(lbl_map.keys())
     cb.addItem(tr("Benutzerdefiniert..."), "")
     cats = ((
-        (tr("── LiTiO Spezial ──"), ("sys_sound", "sys_media", "mic_mute", "sys_display", "power_profile_cycle")),
+        (tr("── LiTiO Spezial ──"), ("sys_sound", "sys_media", "orbit_pin", "mic_mute", "sys_display", "power_profile_cycle")),
         (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
         (tr("── System & Einstellungen ──"), ("sys_updates", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
     ) if is_bubble else (
@@ -951,6 +952,8 @@ class LitioOptionlessWindow(QMainWindow):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live."))
             elif act_s in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live."))
+            elif act_s == "orbit_pin":
+                tip_lbl.setText(tr("💡 Klick heftet den Orbit an: Er lässt sich frei verschieben und bleibt beim Auslösen von Bubbles offen."))
             elif act_s == "sys_media":
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen spult Audio/Video vorwärts und zurück."))
             elif act_s in ("power_profile_cycle", "sys_power"):

@@ -251,5 +251,7 @@
   "Media (Play/Pause & Spulen)": "Multimedia (Reproducir/Pausa y avanzar)",
   "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen spult Audio/Video vorwärts und zurück.": "💡 Control con rueda: Pasa sobre esta burbuja en el Orbit y gira la rueda para avanzar o retroceder.",
   "Ring-Farbe 1 (Vorwärts / #RRGGBBAA):": "Color de anillo 1 (Adelante / #RRGGBBAA):",
-  "Ring-Farbe 2 (Rückwärts / #RRGGBBAA):": "Color de anillo 2 (Atrás / #RRGGBBAA):"
+  "Ring-Farbe 2 (Rückwärts / #RRGGBBAA):": "Color de anillo 2 (Atrás / #RRGGBBAA):",
+  "Orbit anheften (Pin & Verschieben)": "Fijar Orbit (Anclar y mover)",
+  "💡 Klick heftet den Orbit an: Er lässt sich frei verschieben und bleibt beim Auslösen von Bubbles offen.": "💡 Al hacer clic se fija el Orbit: arrástralo libremente y mantenlo abierto al activar burbujas."
 }

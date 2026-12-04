@@ -251,5 +251,7 @@
   "Media (Play/Pause & Spulen)": "Media (Play/Pause & Seek)",
   "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen spult Audio/Video vorwärts und zurück.": "💡 Scroll wheel control: Hover over this bubble in the Orbit & scroll to seek audio/video forward and backward.",
   "Ring-Farbe 1 (Vorwärts / #RRGGBBAA):": "Ring Color 1 (Forward / #RRGGBBAA):",
-  "Ring-Farbe 2 (Rückwärts / #RRGGBBAA):": "Ring Color 2 (Backward / #RRGGBBAA):"
+  "Ring-Farbe 2 (Rückwärts / #RRGGBBAA):": "Ring Color 2 (Backward / #RRGGBBAA):",
+  "Orbit anheften (Pin & Verschieben)": "Pin Orbit (Lock & Drag)",
+  "💡 Klick heftet den Orbit an: Er lässt sich frei verschieben und bleibt beim Auslösen von Bubbles offen.": "💡 Click pins the Orbit: Drag it anywhere on screen and keep it open on top when triggering bubbles."
 }

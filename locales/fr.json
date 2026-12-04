@@ -251,5 +251,7 @@
   "Media (Play/Pause & Spulen)": "Média (Lecture/Pause et avance/retour)",
   "💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen spult Audio/Video vorwärts und zurück.": "💡 Contrôle molette : Survolez cette bulle dans l'Orbit et faites défiler pour avancer ou reculer.",
   "Ring-Farbe 1 (Vorwärts / #RRGGBBAA):": "Couleur d'anneau 1 (Avance / #RRGGBBAA) :",
-  "Ring-Farbe 2 (Rückwärts / #RRGGBBAA):": "Couleur d'anneau 2 (Retour / #RRGGBBAA) :"
+  "Ring-Farbe 2 (Rückwärts / #RRGGBBAA):": "Couleur d'anneau 2 (Retour / #RRGGBBAA) :",
+  "Orbit anheften (Pin & Verschieben)": "Épingler l'Orbit (Fixer et déplacer)",
+  "💡 Klick heftet den Orbit an: Er lässt sich frei verschieben und bleibt beim Auslösen von Bubbles offen.": "💡 Un clic épingle l'Orbit : déplacez-le librement et gardez-le ouvert en cliquant sur les bulles."
 }
