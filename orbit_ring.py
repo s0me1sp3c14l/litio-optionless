@@ -970,7 +970,7 @@ if __name__ == "__main__":
         if os.path.exists(CMD_F):
             try:
                 cmd = open(CMD_F, encoding="utf-8").read(128).strip(); os.remove(CMD_F)
-                if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", cmd): return
+                if not re.fullmatch(r"[A-Za-z0-9_.:| -]{1,128}", cmd) or ".." in cmd: return
                 if cmd == "__HIDE__": _hide_orbit()
                 elif cmd == "__TRIGGER__": w.trigger_and_close(); _hide_orbit()
                 elif cmd in ("__DIAL_NEXT__", "__DIAL_PREV__"):
