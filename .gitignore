@@ -2,4 +2,10 @@ __pycache__/
 *.py[cod]
 *.bak
 *.log
+*.pid
+*.vis
+*.cmd
 .DS_Store
+.env
+profiles.json
+logid.cfg

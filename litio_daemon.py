@@ -48,8 +48,8 @@ def active_wm_class():
     return _LAST_WM[0] if (time.monotonic() - _LAST_WM[1]) < 0.8 else ""
 
 def send_combo(sc):
-    if sc.lower() in ("xf86audioplay","sys_media","xf86audioprev","xf86audionext","media_seek_fwd","media_seek_back"):
-        cmd = {"xf86audioplay":"play-pause","sys_media":"play-pause","xf86audioprev":"previous","xf86audionext":"next","media_seek_fwd":"position 5+","media_seek_back":"position 5-"}[sc.lower()]
+    if sc.lower() in ("xf86audioplay","sys_media","sys_track_skip","xf86audioprev","xf86audionext","media_seek_fwd","media_seek_back"):
+        cmd = {"xf86audioplay":"play-pause","sys_media":"play-pause","sys_track_skip":"play-pause","xf86audioprev":"previous","xf86audionext":"next","media_seek_fwd":"position 5+","media_seek_back":"position 5-"}[sc.lower()]
         pls = subprocess.getoutput("playerctl -l 2>/dev/null").splitlines()
         wm = active_wm_class()
         keys = ["firefox", "chromium", "chrome", "brave", "vivaldi", "spotify", "rhythmbox", "vlc", "mpv"]
@@ -89,8 +89,8 @@ def _read_sys_brightness():
             if digits: return max(0, min(100, int(digits)))
         except Exception: pass
     try:
-        c = int(subprocess.check_output(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightness"], stderr=subprocess.DEVNULL, timeout=0.3))
-        m = int(subprocess.check_output(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightnessMax"], stderr=subprocess.DEVNULL, timeout=0.3))
+        c = int(subprocess.check_output([(shutil.which("qdbus6") or shutil.which("qdbus-qt6") or "qdbus"), "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightness"], stderr=subprocess.DEVNULL, timeout=0.3))
+        m = int(subprocess.check_output([(shutil.which("qdbus6") or shutil.which("qdbus-qt6") or "qdbus"), "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightnessMax"], stderr=subprocess.DEVNULL, timeout=0.3))
         if m > 0: return max(0, min(100, round(c * 100 / m)))
     except Exception: pass
     try:
@@ -107,7 +107,7 @@ def _write_sys_brightness(pct, show_osd):
     try:
         m = int(subprocess.check_output(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "brightnessMax"], stderr=subprocess.DEVNULL, timeout=0.3))
         m_name = "setBrightness" if show_osd else "setBrightnessSilent"
-        if subprocess.call(["qdbus", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", m_name, str(round(m * pct / 100))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0: return
+        if subprocess.call([(shutil.which("qdbus6") or shutil.which("qdbus-qt6") or "qdbus"), "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", m_name, str(round(m * pct / 100))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0: return
     except Exception: pass
     subprocess.call(["brightnessctl", "set", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

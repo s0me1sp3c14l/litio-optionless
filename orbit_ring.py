@@ -22,7 +22,7 @@ import haptic_mx4, litio_daemon, i18n
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
 PID_FILE = os.path.join(_RT, "litio_orbit.pid")
 import time
-VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","System / Zahnrad"),("vec:laptop","Laptop / System"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit"),("vec:pin","Anheften / Pin")]
+VEC_ICONS = [("vec:volume","Audio"),("vec:mic","Mikrofon"),("vec:mute","Stumm"),("vec:display","Bildschirm"),("vec:network","Netzwerk"),("vec:bluetooth","Bluetooth"),("vec:power","Energie"),("vec:updates","Updates"),("vec:settings","System / Zahnrad"),("vec:laptop","Laptop / System"),("vec:brightness","Helligkeit"),("vec:copy","Kopieren"),("vec:paste","Einfügen"),("vec:cut","Ausschneiden"),("vec:undo","Rückgängig"),("vec:play","Play/Pause"),("vec:next","Weiter"),("vec:prev","Zurück"),("vec:track_skip","Track Vor/Zurück"),("vec:window","Fenster"),("vec:lock","Sperren"),("vec:search","Suche"),("vec:folder","Ordner"),("vec:bolt","Schnellaktion"),("vec:star","Favorit"),("vec:pin","Anheften / Pin")]
 
 def draw_orbit_icon(p, rect, icon_str, col, px=22):
     if not str(icon_str).startswith("vec:"):
@@ -50,6 +50,7 @@ def draw_orbit_icon(p, rect, icon_str, col, px=22):
     elif k == "undo": p.drawArc(QRectF(cx-r*0.55,cy-r*0.35,r*1.2,r*1.1),0*16,180*16); p.drawLine(QPointF(cx-r*0.55,cy-r*0.35),QPointF(cx-r*0.82,cy-r*0.08)); p.drawLine(QPointF(cx-r*0.55,cy-r*0.35),QPointF(cx-r*0.28,cy-r*0.08))
     elif k == "play": p.drawPolygon([QPointF(cx-r*0.65,cy-r*0.55),QPointF(cx-r*0.05,cy),QPointF(cx-r*0.65,cy+r*0.55)]); p.drawLine(QPointF(cx+r*0.25,cy-r*0.52),QPointF(cx+r*0.25,cy+r*0.52)); p.drawLine(QPointF(cx+r*0.62,cy-r*0.52),QPointF(cx+r*0.62,cy+r*0.52))
     elif k in ("next", "prev"): s = 1 if k == "next" else -1; p.drawPolygon([QPointF(cx-s*r*0.55,cy-r*0.55),QPointF(cx+s*r*0.25,cy),QPointF(cx-s*r*0.55,cy+r*0.55)]); p.drawLine(QPointF(cx+s*r*0.52,cy-r*0.52),QPointF(cx+s*r*0.52,cy+r*0.52))
+    elif k == "track_skip": p.drawLine(QPointF(cx-r*0.76,cy-r*0.44),QPointF(cx-r*0.76,cy+r*0.44)); p.drawPolygon([QPointF(cx-r*0.14,cy-r*0.44),QPointF(cx-r*0.64,cy),QPointF(cx-r*0.14,cy+r*0.44)]); p.drawPolygon([QPointF(cx+r*0.14,cy-r*0.44),QPointF(cx+r*0.64,cy),QPointF(cx+r*0.14,cy+r*0.44)]); p.drawLine(QPointF(cx+r*0.76,cy-r*0.44),QPointF(cx+r*0.76,cy+r*0.44))
     elif k == "window": p.drawRoundedRect(QRectF(cx-r*0.75,cy-r*0.62,r*1.5,r*1.24),3,3); p.drawLine(QPointF(cx-r*0.75,cy-r*0.25),QPointF(cx+r*0.75,cy-r*0.25))
     elif k == "lock": p.drawRoundedRect(QRectF(cx-r*0.55,cy-r*0.12,r*1.1,r*0.88),3,3); p.drawArc(QRectF(cx-r*0.34,cy-r*0.72,r*0.68,r*0.85),0*16,180*16)
     elif k == "search": p.drawEllipse(QPointF(cx-r*0.15,cy-r*0.15),r*0.48,r*0.48); p.drawLine(QPointF(cx+r*0.2,cy+r*0.2),QPointF(cx+r*0.72,cy+r*0.72))
@@ -185,7 +186,7 @@ class SpecialBubblePreview(QWidget):
         pwr_cols = [_parse_hex_rgba(self.item.get(k, "")) or QColor(d) for k, d in (("pwr_low_color","#22C55E"),("pwr_mid_color","#EAB308"),("pwr_high_color","#EF4444"))]
         c = pwr_cols[self._pwr_idx] if is_pwr else (_special_bubble_glow(act, None, self.item.get("glow_color", ""), self.item) or QColor("#A855F7"))
         p.setPen(QPen(th["ring_pen"], 2)); p.setBrush(QBrush(QColor(18, 15, 25, 255))); p.drawRoundedRect(4, 4, 187, 187, 18, 18)
-        has_g = bool(get_bubble_wheel_class(act)[1]) and act not in ("sys_media", "media_seek_fwd", "media_seek_back", "orbit_pin"); t_now = time.monotonic()
+        has_g = bool(get_bubble_wheel_class(act)[1]) and act not in ("sys_media", "media_seek_fwd", "media_seek_back", "sys_track_skip", "orbit_pin"); t_now = time.monotonic()
         if has_g:
             cx, cy, gr, deg = 16.0, 170.0, 122.0, 66.0
             arc_r = QRectF(cx - gr, cy - gr, gr * 2, gr * 2); p.setBrush(Qt.BrushStyle.NoBrush)
@@ -219,6 +220,16 @@ class SpecialBubblePreview(QWidget):
         bh_c = (_parse_hex_rgba(self.item.get("overdrive_bubble_color", "")) or QColor("#FF1EAD")) if (is_vol and self.item.get("overdrive_enabled", True)) else c
         p.setPen(QPen(QColor(bh_c.red(), bh_c.green(), bh_c.blue(), 105), 10.0)); p.drawEllipse(QPointF(bx, by), rb, rb)
         p.setPen(QPen(bh_c, 2.5)); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(bx, by), rb, rb)
+        if act == "sys_track_skip":
+            rc = _parse_hex_rgba(self.item.get("skip_ring_color", "")) or QColor("#06B6D4")
+            dc = _parse_hex_rgba(self.item.get("skip_dot_color", "")) or QColor("#F43F5E")
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(rc.red(), rc.green(), rc.blue(), 85), 8.5)); p.drawEllipse(QPointF(bx, by), rb + 1.5, rb + 1.5)
+            p.setPen(QPen(rc, 2.8)); p.drawEllipse(QPointF(bx, by), rb + 1.5, rb + 1.5)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(dc.red(), dc.green(), dc.blue(), 110)); p.drawEllipse(QPointF(bx, by - rb - 1.5), 8.5, 8.5)
+            p.setBrush(dc); p.drawEllipse(QPointF(bx, by - rb - 1.5), 4.8, 4.8)
+            p.setBrush(QColor(255, 255, 255, 225)); p.drawEllipse(QPointF(bx, by - rb - 1.5), 2.0, 2.0)
         if act == "sys_media":
             sc1 = _parse_hex_rgba(self.item.get("seek_color_1", "")) or QColor("#06B6D4")
             sc2 = _parse_hex_rgba(self.item.get("seek_color_2", "")) or QColor("#EC4899")
@@ -350,6 +361,7 @@ WHEEL_BUBBLE_CLASSES = {
     "brightness":    {"actions": ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display", "sys_display"), "up": "bri_up", "down": "bri_down", "delay": 60, "ratchet": False},
     "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
     "media_seek":    {"actions": ("sys_media", "media_seek_fwd", "media_seek_back"), "up": "media_seek_fwd", "down": "media_seek_back", "delay": 55, "ratchet": False},
+    "track_skip":    {"actions": ("sys_track_skip",), "up": "XF86AudioNext", "down": "XF86AudioPrev", "delay": 120, "ratchet": True, "debounce": 0.14},
 }
 
 def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None):
@@ -361,6 +373,8 @@ def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None)
         return c or QColor("#A855F7")
     if act_s == "orbit_pin":
         return c or QColor("#F59E0B")
+    if act_s == "sys_track_skip":
+        return c or _parse_hex_rgba(it.get("skip_ring_color", "")) or QColor("#06B6D4")
     if act_s in ("sys_media", "media_seek_fwd", "media_seek_back"):
         return c or _parse_hex_rgba(it.get("seek_color_1", "")) or QColor("#06B6D4")
     if act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
@@ -442,6 +456,11 @@ class OrbitRingOverlay(QWidget):
                 self._seek_spin_deg = (getattr(self, "_seek_spin_deg", 0.0) + sv) % 360.0
                 self._seek_spin_v = sv * 0.86
                 self.update()
+            sd_o = getattr(self, "_skip_orb_deg", 0.0)
+            if abs(sd_o) > 0.15:
+                self._skip_orb_deg = sd_o * 0.80; self.update()
+            elif sd_o != 0.0:
+                self._skip_orb_deg = 0.0; self.update()
             elif getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)):
                 self.update()
         _pt = QTimer(self); _pt.timeout.connect(_tick_anim); _pt.start(35)
@@ -594,7 +613,12 @@ class OrbitRingOverlay(QWidget):
                         cur = int(litio_daemon.subprocess.check_output(["brightnessctl", "g"], text=True).strip())
                         mx = max(1, int(litio_daemon.subprocess.check_output(["brightnessctl", "m"], text=True).strip()))
                     val = min(100, int(round(cur * 100 / mx)))
-                self._gauge = (k, val); QTimer.singleShot(0, self.update)
+                self._gauge = (k, val)
+                if k == "vol" and 0 <= self.hovered < len(self.slots):
+                    cur_sl = self.slots[self.hovered]
+                    if cur_sl.get("overdrive_ratchet", False) and cur_sl.get("overdrive_enabled", True):
+                        QTimer.singleShot(0, lambda v=val, wm=(cur_sl.get("wheel_mode") or "freespin"): self._sync_ratchet("lock" if v >= 100 else wm))
+                QTimer.singleShot(0, self.update)
             except Exception: pass
         threading.Thread(target=_poll, daemon=True).start()
 
@@ -634,6 +658,8 @@ class OrbitRingOverlay(QWidget):
                             if osd: litio_daemon.subprocess.Popen(["notify-send", "-t", "1200", "-h", "string:x-canonical-private-synchronous:litio-pwr", "Power Profile", nxt])
                     threading.Thread(target=_step_pwr, daemon=True).start(); return
                 act_w = sp["up"] if up else sp["down"]
+                if cname == "track_skip":
+                    self._skip_orb_deg = max(-58.0, min(58.0, getattr(self, "_skip_orb_deg", 0.0) * 0.35 + (44.0 if up else -44.0))); self.update()
                 if act_w in ("media_seek_fwd", "media_seek_back"):
                     self._seek_spin_v = max(-42.0, min(42.0, getattr(self, "_seek_spin_v", 0.0) + (-24.0 if act_w == "media_seek_fwd" else 24.0)))
                     self.update()
@@ -645,6 +671,10 @@ class OrbitRingOverlay(QWidget):
                     cur_g = self._gauge[1] if (getattr(self, "_gauge", None) and self._gauge[0] == gk) else (st_d.get("val") if st_d.get("val") is not None else 50)
                     nxt_g = max(0, min(gmax, int(cur_g) + (4 if act_w.endswith("_up") else -4)))
                     self._gauge = (gk, nxt_g)
+                    if not is_b and 0 <= self.hovered < len(self.slots):
+                        cur_sl = self.slots[self.hovered]
+                        if cur_sl.get("overdrive_ratchet", False) and cur_sl.get("overdrive_enabled", True):
+                            self._sync_ratchet("lock" if nxt_g >= 100 else (cur_sl.get("wheel_mode") or "freespin"))
                     self.update()
                 else:
                     QTimer.singleShot(sp.get("delay", 80), self._refresh_gauge)
@@ -725,6 +755,18 @@ class OrbitRingOverlay(QWidget):
                 p.setPen(QPen(th["bub_act_pen"] if act else th["bub_pen"], 2.8 if act else 1.8))
             p.setBrush(QBrush(rg))
             p.drawEllipse(QPointF(bx, by), rb, rb)
+            if act and item.get("action", "") == "sys_track_skip":
+                rc = _parse_hex_rgba(item.get("skip_ring_color", "")) or QColor("#06B6D4")
+                dc = _parse_hex_rgba(item.get("skip_dot_color", "")) or QColor("#F43F5E")
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(QColor(rc.red(), rc.green(), rc.blue(), 95), 9.5)); p.drawEllipse(QPointF(bx, by), rb + 1.5, rb + 1.5)
+                p.setPen(QPen(rc, 3.0)); p.drawEllipse(QPointF(bx, by), rb + 1.5, rb + 1.5)
+                orb_rad = math.radians(-90.0 + getattr(self, "_skip_orb_deg", 0.0))
+                ox, oy = bx + math.cos(orb_rad) * (rb + 1.5), by + math.sin(orb_rad) * (rb + 1.5)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(dc.red(), dc.green(), dc.blue(), 120)); p.drawEllipse(QPointF(ox, oy), 9.5, 9.5)
+                p.setBrush(dc); p.drawEllipse(QPointF(ox, oy), 5.2, 5.2)
+                p.setBrush(QColor(255, 255, 255, 230)); p.drawEllipse(QPointF(ox, oy), 2.1, 2.1)
             if act and item.get("action", "") == "sys_media":
                 sc1 = _parse_hex_rgba(item.get("seek_color_1", "")) or QColor("#06B6D4")
                 sc2 = _parse_hex_rgba(item.get("seek_color_2", "")) or QColor("#EC4899")

@@ -48,10 +48,11 @@ DEVICES_FILE = os.path.join(APP_DIR, "devices.json")
 ANCHORS_FILE = os.path.join(APP_DIR, "callout_anchors.json")
 MODEL_ORDER = ["MX Master", "MX Master 2S", "MX Master 3", "MX Master 3S", "MX Master 4"]
 ACTION_LABELS = {"gesture_click": tr("Daumen-Gestentaste"), "back": tr("Zurück-Taste"), "forward": tr("Vorwärts-Taste"), "thumb_up": tr("Daumenrad Hoch"), "thumb_down": tr("Daumenrad Runter"), "middle_click": tr("Scrollrad-Klick"), "mode_shift": tr("Modus-Taste"), "haptic_panel": tr("Haptik-Panel")}
-PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln"), "ctrl+alt+left"), (tr("Desktop rechts wechseln"), "ctrl+alt+right"), (tr("Helligkeit hoch"), "XF86MonBrightnessUp"), (tr("Helligkeit runter"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Media (Play/Pause & Spulen)"), "sys_media"), (tr("Orbit anheften (Pin & Verschieben)"), "orbit_pin"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
+PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln"), "ctrl+alt+left"), (tr("Desktop rechts wechseln"), "ctrl+alt+right"), (tr("Helligkeit hoch"), "XF86MonBrightnessUp"), (tr("Helligkeit runter"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Media (Play/Pause & Spulen)"), "sys_media"), (tr("Track Vor/Zurück (Rast-Rad)"), "sys_track_skip"), (tr("Orbit anheften (Pin & Verschieben)"), "orbit_pin"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
 BUBBLE_SPECIAL_LABELS = {
     "sys_sound": tr("Audio"),
     "sys_media": tr("Media (Play/Pause & Spulen)"),
+    "sys_track_skip": tr("Track Vor/Zurück (Rast-Rad)"),
     "orbit_pin": tr("Orbit anheften (Pin & Verschieben)"),
     "mic_mute": tr("Mikrofon"),
     "sys_display": tr("Bildschirmhelligkeit"),
@@ -327,7 +328,7 @@ def _run_color_proc(args, cb):
 
 def _pick_screen_color(cb, host=None):
     code = "import time,gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);from Xlib import X,display,cursorfont;time.sleep(0.2);d=display.Display();r=d.screen().root;c=d.create_font_cursor(cursorfont.XC_crosshair);[r.grab_pointer(True,X.ButtonPressMask,X.GrabModeAsync,X.GrabModeAsync,X.NONE,c,X.CurrentTime)==X.GrabSuccess and None for _ in [1]];d.sync();ev=next(e for e in iter(d.next_event,None) if e.type==X.ButtonPress);r.ungrab_pointer(X.CurrentTime);d.sync();pb=Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),int(ev.root_x),int(ev.root_y),1,1) if ev.detail==1 else None;px=pb.get_pixels() if pb else None;print(f'#{px[0]:02X}{px[1]:02X}{px[2]:02X}' if px else '')"
-    _run_color_proc(["/usr/bin/python3", "-c", code], cb)
+    _run_color_proc([sys.executable if __import__("importlib.util").util.find_spec("gi") else "/usr/bin/python3", "-c", code], cb)
 
 def _populate_action_combo(cb, items, is_bubble=False):
     cb.clear()
@@ -335,7 +336,7 @@ def _populate_action_combo(cb, items, is_bubble=False):
     allowed = set(lbl_map.keys())
     cb.addItem(tr("Benutzerdefiniert..."), "")
     cats = ((
-        (tr("── LiTiO Spezial ──"), ("sys_sound", "sys_media", "orbit_pin", "mic_mute", "sys_display", "power_profile_cycle")),
+        (tr("── LiTiO Spezial ──"), ("sys_sound", "sys_media", "sys_track_skip", "orbit_pin", "mic_mute", "sys_display", "power_profile_cycle")),
         (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
         (tr("── System & Einstellungen ──"), ("sys_updates", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
     ) if is_bubble else (
@@ -881,7 +882,8 @@ class LitioOptionlessWindow(QMainWindow):
             is_vol = act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound")
             is_pwr = act_s in ("power_profile_cycle", "sys_power")
             is_med = (act_s == "sys_media")
-            h_dlg = 535 if is_vol else (445 if is_pwr else (430 if is_med else 340))
+            is_skip = (act_s == "sys_track_skip")
+            h_dlg = 568 if is_vol else (445 if is_pwr else (430 if (is_med or is_skip) else 340))
             sub = QFrame(ov); sub.setObjectName("SubOv"); sub.setGeometry(0, 0, ov.width(), ov.height()); sub.paintEvent = lambda ev, w=sub: QPainter(w).fillRect(w.rect(), QColor(10, 8, 16, 215))
             sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(650, h_dlg); sc.move((ov.width()-650)//2, (ov.height()-h_dlg)//2)
             sl_v = QVBoxLayout(sc); sl_v.setContentsMargins(20, 16, 20, 16); sl_v.setSpacing(10)
@@ -898,14 +900,17 @@ class LitioOptionlessWindow(QMainWindow):
                     ic = orbit_ring._parse_hex_rgba(e.text()) or orbit_ring._parse_hex_rgba(d_hx) or QColor("#A855F7"); box = []
                     gc = f"import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);cp=Gtk.CssProvider();cp.load_from_data(b'window,dialog{{background-color:#161221;color:#EDE8F5;}}headerbar{{background:#120E1A;color:#C084FC;border-bottom:1px solid #2D2640;}}entry{{background:#221C30;color:#FFFFFF;border:1px solid #3A334F;border-radius:8px;padding:6px;}}button{{background:#252133;color:#E8E3F2;border:1px solid #3A334F;border-radius:8px;padding:7px 14px;font-weight:600;}}button:hover{{background:#322C45;}}button.suggested-action{{background:#9333EA;color:#FFFFFF;border:none;font-weight:700;}}button.suggested-action:hover{{background:#A855F7;}}');Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),cp,800);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);dlg.set_property('show-editor',True);c=Gdk.RGBA({ic.red()/255.0:.6f},{ic.green()/255.0:.6f},{ic.blue()/255.0:.6f},{ic.alpha()/255.0:.6f});dlg.set_rgba(c);dlg.show_all();dlg.set_rgba(c);dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{{int(round(rc.red*255)):02X}}{{int(round(rc.green*255)):02X}}{{int(round(rc.blue*255)):02X}}{{int(round(rc.alpha*255)):02X}}' if res==Gtk.ResponseType.OK else '')"
                     def _worker():
-                        res = subprocess.run(["/usr/bin/python3", "-c", gc], capture_output=True, text=True)
+                        res = subprocess.run([sys.executable if __import__("importlib.util").util.find_spec("gi") else "/usr/bin/python3", "-c", gc], capture_output=True, text=True)
                         box.append((res.stdout.strip(), res.stderr.strip()))
                     threading.Thread(target=_worker, daemon=True).start()
                     tm = QTimer(self); tm.timeout.connect(lambda: (tm.stop(), e.setText(box[0][0]) if box[0][0] else None) if box else None); tm.start(60)
                 b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
             def_glow_c = orbit_ring._special_bubble_glow(act_s)
             def_glow_hx = f"#{def_glow_c.red():02X}{def_glow_c.green():02X}{def_glow_c.blue():02X}" if def_glow_c else "#A855F7"
-            if is_med:
+            if is_skip:
+                _mk_row("Lichtkranz-Farbe (Hover-Outline / #RRGGBBAA):", "skip_ring_color", "#06B6D4")
+                _mk_row("Leuchtpunkt-Farbe (Skip-Indikator / #RRGGBBAA):", "skip_dot_color", "#F43F5E")
+            elif is_med:
                 _mk_row("Ring-Farbe 1 (Vorwärts / #RRGGBBAA):", "seek_color_1", "#06B6D4")
                 _mk_row("Ring-Farbe 2 (Rückwärts / #RRGGBBAA):", "seek_color_2", "#EC4899")
             elif is_pwr:
@@ -915,7 +920,7 @@ class LitioOptionlessWindow(QMainWindow):
             else:
                 _mk_row("Balken & Glow-Outline (#RRGGBBAA):" if orbit_ring.get_bubble_wheel_class(act_s)[1] else "Glow-Outline bei Hover (#RRGGBBAA):", "glow_color", def_glow_hx)
             _mk_row("Bubble-Füllung / Hintergrund (#RRGGBBAA):", "fill_color", "#9333EA")
-            od_cb = None; spk_cb = None
+            od_cb = None; spk_cb = None; od_rat_cb = None
             if is_vol:
                 od_cb = QCheckBox(tr("⚡ Overdrive-Effekt (> 100 %) aktivieren")); od_cb.setChecked(it.get("overdrive_enabled", True))
                 od_cb.toggled.connect(lambda v: (it.update({"overdrive_enabled": v}), prv.update(), pad.update())); sr.addWidget(od_cb)
@@ -923,11 +928,14 @@ class LitioOptionlessWindow(QMainWindow):
                 _mk_row("Bubble-Hover bei Overdrive (> 100 %, #RRGGBBAA):", "overdrive_bubble_color", "#FF1EAD")
                 spk_cb = QCheckBox(tr("✨ Funken-Effekt (Sparkle) an der Spitze")); spk_cb.setChecked(it.get("overdrive_sparkle", True))
                 spk_cb.toggled.connect(lambda v: (it.update({"overdrive_sparkle": v}), prv.update(), pad.update())); sr.addWidget(spk_cb)
+                od_rat_cb = QCheckBox(tr("🔒 Bei Overdrive (> 100 %) einrasten")); od_rat_cb.setChecked(it.get("overdrive_ratchet", False))
+                od_rat_cb.toggled.connect(lambda v: it.update({"overdrive_ratchet": v})); sr.addWidget(od_rat_cb)
             rs_b = QPushButton(tr("Standardfarben wiederherstellen")); rs_b.setObjectName("SecondaryBtn")
             def _reset_cols():
                 for e, k, d_hx in eds: it.pop(k, None); e.setText(d_hx)
                 if od_cb: od_cb.setChecked(True)
                 if spk_cb: spk_cb.setChecked(True)
+                if od_rat_cb: od_rat_cb.setChecked(False)
             rs_b.clicked.connect(_reset_cols); sr.addWidget(rs_b); sr.addStretch()
             sb_h.addLayout(sr, 1); sl_v.addLayout(sb_h)
             def _cancel_sp():
@@ -956,6 +964,8 @@ class LitioOptionlessWindow(QMainWindow):
                 tip_lbl.setText(tr("💡 Klick heftet den Orbit an: Er lässt sich frei verschieben und bleibt beim Auslösen von Bubbles offen."))
             elif act_s == "sys_media":
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen spult Audio/Video vorwärts und zurück."))
+            elif act_s == "sys_track_skip":
+                tip_lbl.setText(tr("💡 Rast-Rad-Steuerung: Aktiviert die Scrollrad-Rastung bei Hover – hoch springt einen Track vor, runter einen zurück."))
             elif act_s in ("power_profile_cycle", "sys_power"):
                 tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
             else: tip_lbl.setText("")
@@ -993,7 +1003,7 @@ class LitioOptionlessWindow(QMainWindow):
         le.textChanged.connect(lambda v: (slots[pad.sel].update({"label": v}), pad.update()))
         ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v, slots[pad.sel]), pad.refresh_gauge()))
         wm_cb.currentIndexChanged.connect(lambda i: slots[pad.sel].update({"wheel_mode": wm_cb.itemData(i)}))
-        pre.currentIndexChanged.connect(lambda i: ae.setText(pre.itemData(i)) if i > 0 else None)
+        pre.currentIndexChanged.connect(lambda i: (ae.setText(pre.itemData(i)), ie.setText("vec:track_skip") if pre.itemData(i) == "sys_track_skip" else None) if i > 0 else None)
         body.addLayout(ctrl, 1); cl.addLayout(body)
         br = QHBoxLayout(); br.addStretch()
         def _reload_prof(pn):
@@ -1118,12 +1128,12 @@ class LitioOptionlessWindow(QMainWindow):
         self.hover_en = QCheckBox(tr("Hover-Haptik für aktuelles Profil aktivieren")); self.hover_en.setStyleSheet("color: #E8E3F2; font-weight: 600;"); l1.addWidget(self.hover_en)
         self.h_btn = QCheckBox(tr("Schaltflächen & Toolbar-Icons")); self.h_tab = QCheckBox(tr("Browser-Tabs & Menüs")); self.h_lnk = QCheckBox(tr("Web-Links (z. B. in Firefox)"))
         for cb in (self.h_btn, self.h_tab, self.h_lnk): cb.setStyleSheet("color: #B4A8C8;"); l1.addWidget(cb)
-        pr = QHBoxLayout(); pr.addWidget(QLabel(tr("Tick-Muster:"))); self.hv_pat = QComboBox(); [self.hv_pat.addItem(tr("Muster {i}").format(i=i), i) for i in range(15)]; pr.addWidget(self.hv_pat); l1.addLayout(pr); l1.addStretch()
+        pr = QHBoxLayout(); pr.addWidget(QLabel(tr("Tick-Muster:"))); self.hv_pat = QComboBox(); [self.hv_pat.addItem(tr("Muster {i}").format(i=i), i) for i in range(15)]; pr.addWidget(self.hv_pat); l1.addLayout(pr)
         for cb in (self.hover_en, self.h_btn, self.h_tab, self.h_lnk): cb.toggled.connect(self.save_hover_cfg)
         self.hv_pat.currentIndexChanged.connect(self.save_hover_cfg)
         sr = QHBoxLayout(); sr.addWidget(QLabel(tr("Hover-Intensität:"))); self.hv_lvl = QSlider(Qt.Orientation.Horizontal); self.hv_lvl.setRange(0, 100); self.hv_lvl.setValue(25)
         self.hv_lvl.sliderReleased.connect(lambda: (self.save_hover_cfg(), haptic_mx4.play_pulse(self.hv_pat.currentData(), self.hv_lvl.value(), self.h_lvl.value())))
-        sr.addWidget(self.hv_lvl); l1.addLayout(sr); lay.addWidget(c1, 1)
+        sr.addWidget(self.hv_lvl); l1.addLayout(sr); l1.addStretch(); lay.addWidget(c1, 1)
         c2 = QFrame(); c2.setObjectName("Card"); l2 = QVBoxLayout(c2); l2.setContentsMargins(20, 18, 20, 18); l2.setSpacing(10)
         h2 = QLabel(tr("Mail & Messenger Vibrationsalarm")); h2.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC;"); l2.addWidget(h2)
         d2 = QLabel(tr("Weist eingehenden Desktop-Benachrichtigungen erkannter Apps ein eigenes Haptik-Muster zu.")); d2.setWordWrap(True); d2.setStyleSheet("color: #B4A8C8;"); l2.addWidget(d2)
@@ -1306,11 +1316,20 @@ class LitioOptionlessWindow(QMainWindow):
         ev.ignore(); self.hide()
 if __name__ == "__main__":
     import socket
+    from PyQt6.QtCore import QSocketNotifier
     _lock_sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     try:
         _lock_sock.bind("\0litio_optionless_single_instance")
     except OSError:
+        try: _lock_sock.sendto(b"show", "\0litio_optionless_single_instance")
+        except Exception: pass
         sys.exit(0)
     app = QApplication(sys.argv); app.setApplicationName("LiTiO"); app.setDesktopFileName("litio-optionless"); app.setStyleSheet(STYLESHEET); w = LitioOptionlessWindow()
+    _sn = QSocketNotifier(_lock_sock.fileno(), QSocketNotifier.Type.Read, app)
+    def _on_wake():
+        try: _lock_sock.recv(64)
+        except Exception: pass
+        w.showNormal(); w._center_on_screen(); w.raise_(); w.activateWindow()
+    _sn.activated.connect(_on_wake)
     if "--minimized" not in sys.argv: w.show(); w._center_on_screen()
     sys.exit(app.exec())
