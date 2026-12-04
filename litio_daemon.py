@@ -1,3 +1,4 @@
+import math
 import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
 #!/usr/bin/env python3
 import os, sys, re, json, signal, time, select, threading, subprocess, evdev
@@ -201,7 +202,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
         if not alive:
             subprocess.Popen([sys.executable, "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), "--daemon"], close_fds=True, stderr=open("/tmp/litio_orbit.log", "w"))
         if pressed:
-            prev_slot = open(vis_f).read().strip() if os.path.exists(vis_f) else ""
+            prev_slot = open(vis_f).read().strip().partition("@")[0] if os.path.exists(vis_f) else ""
             tok = f"{slot or 'default'}|{dev_name}" if dev_name else (slot or "default")
             if os.path.exists(vis_f) and prev_slot == tok:
                 open(cmd_f, "w").write("__HIDE__"); return
@@ -260,6 +261,8 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
     elif sc == "system_lock": subprocess.Popen(["loginctl", "lock-session"])
     elif sc == "system_suspend": subprocess.Popen(["systemctl", "suspend"])
     elif sc in ("%", "percent"): subprocess.Popen(["xdotool", "key", "--clearmodifiers", "percent"])
+    elif sc in ("hscroll_left", "hscroll_right"): return
+    elif sc in ("hscroll_left", "hscroll_right"): pass
     else: send_combo(sc)
 
 class LitioDaemon:
@@ -284,10 +287,63 @@ class LitioDaemon:
             if name != "Global (Standard)" and any(c in wm for c in wmcs):
                 self.last_prof = name; return cfg, pd, gl
         self.last_prof = None; return cfg, gl, gl
+    def route_wheel_intent(self, code, val):
+        vis_f = os.path.join(_RT, "litio_orbit.vis")
+        if not os.path.exists(vis_f): return
+        parts_v = open(vis_f).read().strip().split("@")
+        v_pos = parts_v[1] if len(parts_v) > 1 else ""
+        v_hold = parts_v[2] if len(parts_v) > 2 else ""
+        if v_hold not in HOLD_MAP: return
+        on_donut = False
+        if "," in v_pos:
+            try:
+                ox, oy = (int(v) for v in v_pos.split(",", 1))
+                mx, my = self.m_ctrl.position
+                on_donut = (92 <= math.hypot(mx - (ox + 220), my - (oy + 220)) <= 212)
+            except Exception: pass
+        if on_donut: return
+        hk = HOLD_MAP[v_hold]
+        now = time.monotonic()
+        if code == 12:
+            if getattr(self, "_w_intent", "") != "hscroll":
+                KB.release(hk); self._w_intent = "hscroll"
+            self._rehold_until = now + 0.36
+            if not getattr(self, "_rehold_th", False):
+                self._rehold_th = True
+                def _repress(k=hk, vf=vis_f):
+                    while time.monotonic() < getattr(self, "_rehold_until", 0.0):
+                        time.sleep(0.025)
+                    if os.path.exists(vf) and getattr(self, "_w_intent", "") == "hscroll":
+                        KB.press(k); self._w_intent = "vzoom"
+                    self._rehold_th = False
+                threading.Thread(target=_repress, daemon=True).start()
+        elif code in (8, 11) and getattr(self, "_w_intent", "") == "hscroll":
+            KB.press(hk); self._w_intent = "vzoom"; self._rehold_until = 0.0
     def handle_slot(self, slot, pressed, dev_name=""):
-        if slot in ("thumb_up", "thumb_down") and os.path.exists(os.path.join(_RT, "litio_orbit.vis")):
-            if pressed: open(os.path.join(_RT, "litio_orbit.cmd"), "w").write("__DIAL_NEXT__" if slot == "thumb_down" else "__DIAL_PREV__")
-            return
+        vis_f, cmd_f = os.path.join(_RT, "litio_orbit.vis"), os.path.join(_RT, "litio_orbit.cmd")
+        if os.path.exists(vis_f):
+            parts_v = open(vis_f).read().strip().split("@")
+            v_main = parts_v[0]
+            v_pos = parts_v[1] if len(parts_v) > 1 else ""
+            v_hold = parts_v[2] if len(parts_v) > 2 else ""
+            if slot in ("thumb_up", "thumb_down"):
+                on_donut = False
+                if "," in v_pos:
+                    try:
+                        ox, oy = (int(v) for v in v_pos.split(",", 1))
+                        mx, my = self.m_ctrl.position
+                        on_donut = (92 <= math.hypot(mx - (ox + 220), my - (oy + 220)) <= 212)
+                    except Exception: pass
+                if on_donut:
+                    if pressed: open(cmd_f, "w").write("__DIAL_NEXT__" if slot == "thumb_down" else "__DIAL_PREV__")
+                    return
+
+            vis_slot = v_main.split("|")[0]
+            if pressed and slot != vis_slot and not slot.startswith("thumb_"):
+                open(cmd_f, "w").write("__HIDE__")
+                try: os.remove(vis_f)
+                except Exception: pass
+                time.sleep(0.035)
         cfg, pd, gl = self.get_profile(dev_name)
         p_b = pd.get("buttons", {}).get(slot, "")
         eff_sc = p_b if p_b not in ("", None, "none") else gl.get("buttons", {}).get(slot, "")
@@ -339,11 +395,15 @@ def run():
                         if ev.type == evdev.ecodes.EV_KEY and ev.code in KEY_SLOTS and ev.value in (0, 1):
                             if ev.code in (evdev.ecodes.KEY_F17, evdev.ecodes.KEY_F18): last_f_thumb = time.monotonic(); hw_acc = 0
                             d.handle_slot(KEY_SLOTS[ev.code], ev.value == 1, "" if "logiops" in dev.name.lower() else dev.name)
-                        elif ev.type == evdev.ecodes.EV_REL and ev.code == 12 and ev.value != 0:
-                            if time.monotonic() - last_f_thumb < 0.5: hw_acc = 0; continue
-                            hw_acc += ev.value
-                            while abs(hw_acc) >= 120:
-                                d.handle_slot("thumb_up" if hw_acc < 0 else "thumb_down", True); hw_acc += 120 if hw_acc < 0 else -120
+                        elif ev.type == evdev.ecodes.EV_REL and ev.code in (8, 11, 12) and ev.value != 0:
+                            d.route_wheel_intent(ev.code, ev.value)
+                            if ev.code == 12:
+                                if time.monotonic() - last_f_thumb < 0.5: hw_acc = 0; continue
+                                if (hw_acc > 0 and ev.value < 0) or (hw_acc < 0 and ev.value > 0): hw_acc = 0
+                                hw_acc += ev.value
+                                if abs(hw_acc) >= 120:
+                                    d.handle_slot("thumb_up" if hw_acc < 0 else "thumb_down", True)
+                                    hw_acc = 0
                 except OSError: known.pop(dev.path, None)
         except Exception: known.clear(); time.sleep(0.5)
 

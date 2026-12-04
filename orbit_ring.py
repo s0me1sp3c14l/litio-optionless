@@ -445,7 +445,7 @@ class OrbitRingOverlay(QWidget):
         self.setMask(outer.subtracted(inner))
         self._born = time.monotonic()
         def _on_ext_click(x, y, btn, pr):
-            if self.isVisible() and pr and btn == litio_daemon.mouse.Button.left and time.monotonic() - self._born > 0.25:
+            if self.isVisible() and pr and btn in (litio_daemon.mouse.Button.left, litio_daemon.mouse.Button.right, litio_daemon.mouse.Button.middle) and time.monotonic() - self._born > 0.25:
                 dx_c, dy_c = x - (self.x() + 220), y - (self.y() + 220)
                 if math.hypot(dx_c, dy_c) > 212:
                     QTimer.singleShot(0, getattr(self, "_on_hide", self.close))
@@ -867,7 +867,7 @@ if __name__ == "__main__":
         w.move(max(scr.left() + 8, min(pos.x() - 220, scr.right() - 448)), max(scr.top() + 8, min(pos.y() - 220, scr.bottom() - 448)))
         if w.center_act: litio_daemon.execute_action(w.center_act, 3, True); w._c_held = True
         w.update(); w.show(); w.raise_()
-        open(os.path.join(_RT, "litio_orbit.vis"), "w").write(s_name or "default")
+        open(os.path.join(_RT, "litio_orbit.vis"), "w").write(f"{s_name or 'default'}@{w.x()},{w.y()}@{w.center_act}")
     def _hide_orbit():
         if w.isVisible():
             w.hide(); w._sync_ratchet(False); w._release_center()
