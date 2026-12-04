@@ -3,7 +3,7 @@ import haptic_mx4
 #!/usr/bin/env python3
 import i18n
 from i18n import tr
-import sys, os, re, json, copy, datetime, subprocess, xml.etree.ElementTree as ET
+import sys, os, re, json, copy, datetime, tempfile, subprocess, xml.etree.ElementTree as ET
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
     QPushButton, QComboBox, QLineEdit, QCheckBox, QCheckBox, QMessageBox, QFrame, QStackedWidget, QListWidget,
