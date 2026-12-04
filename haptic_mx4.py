@@ -1,4 +1,14 @@
-import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+import os, stat, tempfile
+def _get_secure_rt():
+    base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    rt = os.path.join(base, f"litio-{os.getuid()}")
+    os.makedirs(rt, mode=0o700, exist_ok=True)
+    st = os.lstat(rt)
+    if stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError(f"Unsafe runtime directory: {rt}")
+    os.chmod(rt, 0o700)
+    return rt
+_RT = _get_secure_rt()
 #!/usr/bin/env python3
 import os, glob, json, select, time, threading, subprocess, shutil
 

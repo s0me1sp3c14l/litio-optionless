@@ -363,7 +363,7 @@ def ensure_daemon_running():
         out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], default=True).strip()
         if out: return
     except Exception: pass
-    subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open("/tmp/litio.log", "a"), stderr=subprocess.STDOUT)
+    subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), f"litio-{os.getuid()}", "litio.log"), "a"), stderr=subprocess.STDOUT)
 
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
@@ -1281,8 +1281,16 @@ class LitioOptionlessWindow(QMainWindow):
             c = d["cids"]; tq_s = f" torque: {tq_hw};" if "3" in m_name else ""
             ss_line = f"    smartshift: {{ on: true; threshold: {thr};{tq_s} }};\n"
             blocks.append(f'{{\n    name: "{d.get("logid_name", m_name)}";\n{ss_line}    hiresscroll: {{ hires: false; invert: {inv_s}; target: false; }};\n    dpi: {dpi};\n    thumbwheel: {{ divert: false; invert: false; left: {{ mode: "OnInterval"; interval: 2; action: {{ type: "Keypress"; keys: ["KEY_F17"]; }}; }}; right: {{ mode: "OnInterval"; interval: 2; action: {{ type: "Keypress"; keys: ["KEY_F18"]; }}; }}; }};\n    buttons: (\n        {{ cid: {c["gesture"]}; action = {{ type: "Keypress"; keys: ["KEY_F13"]; }}; }},\n        {{ cid: {c["back"]}; action = {{ type: "Keypress"; keys: ["KEY_F14"]; }}; }},\n        {{ cid: {c["forward"]}; action = {{ type: "Keypress"; keys: ["KEY_F15"]; }}; }},\n        {{ cid: {c["middle"]}; action = {{ type: "Keypress"; keys: ["KEY_F16"]; }}; }},\n        {{ cid: {c["mode_shift"]}; action = {{ type: "Keypress"; keys: ["KEY_F19"]; }}; }}\n    );\n}}')
-        open("/tmp/logid_new.cfg", "w").write("devices: (\n" + ",\n".join(blocks) + "\n);\n")
-        if subprocess.run(["pkexec", "bash", "-c", "cp /tmp/logid_new.cfg /etc/logid.cfg && systemctl restart logid"]).returncode != 0: return
+        os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=CONFIG_DIR, prefix=".logid_cfg_", mode="w", encoding="utf-8", delete=False) as tf:
+            tf.write("devices: (\n" + ",\n".join(blocks) + "\n);\n")
+            tmp_cfg = tf.name
+        try:
+            os.chmod(tmp_cfg, 0o600)
+            if subprocess.run(["pkexec", "bash", "-c", "install -m 644 \"$1\" /etc/logid.cfg && systemctl restart logid", "_", tmp_cfg]).returncode != 0: return
+        finally:
+            try: os.unlink(tmp_cfg)
+            except Exception: pass
         subprocess.run(["pkill", "-f", "[l]itio_daemon.py"], stderr=subprocess.DEVNULL)
         QTimer.singleShot(450, ensure_daemon_running)
         QTimer.singleShot(650, lambda t=thr: haptic_mx4.queue_smartshift_cmd("apply", True, t)); self.show_toast(tr("✓ Gespeichert! Profile aktiv"))

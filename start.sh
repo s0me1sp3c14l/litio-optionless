@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-cd /opt/ai-workspace/litio-optionless
-pgrep -f "[l]itio_daemon.py" >/dev/null || DISPLAY=${DISPLAY:-:0} python3 -u litio_daemon.py >/tmp/litio.log 2>&1 &
-exec python3 gui.py "$@"
+cd "$(dirname "$0")"
+RT_DIR="${XDG_RUNTIME_DIR:-/tmp}/litio-$(id -u)"
+mkdir -p -m 700 "$RT_DIR"
+pgrep -f "[l]itio_daemon.py" >/dev/null || DISPLAY=${DISPLAY:-:0} python3 -u litio_daemon.py >"$RT_DIR/litio.log" 2>&1 &

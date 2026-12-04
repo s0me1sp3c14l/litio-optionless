@@ -1,5 +1,15 @@
 import math
-import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+import os, stat, tempfile
+def _get_secure_rt():
+    base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    rt = os.path.join(base, f"litio-{os.getuid()}")
+    os.makedirs(rt, mode=0o700, exist_ok=True)
+    st = os.lstat(rt)
+    if stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError(f"Unsafe runtime directory: {rt}")
+    os.chmod(rt, 0o700)
+    return rt
+_RT = _get_secure_rt()
 #!/usr/bin/env python3
 import os, sys, re, json, signal, time, select, threading, subprocess, evdev
 from pynput import mouse, keyboard
@@ -200,7 +210,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
             try: os.kill(int(open(pid_f).read().strip()), 0); alive = True
             except Exception: pass
         if not alive:
-            subprocess.Popen([sys.executable, "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), "--daemon"], close_fds=True, stderr=open("/tmp/litio_orbit.log", "w"))
+            subprocess.Popen([sys.executable, "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "orbit_ring.py"), "--daemon"], close_fds=True, stderr=open(os.path.join(_RT, "litio_orbit.log"), "w"))
         if pressed:
             prev_slot = open(vis_f).read().strip().partition("@")[0] if os.path.exists(vis_f) else ""
             tok = f"{slot or 'default'}|{dev_name}" if dev_name else (slot or "default")
@@ -216,7 +226,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
     if not pressed: return
     os.environ["LITIO_OSD"] = "1" if show_osd else "0"
     if sc in ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
-        subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc])
+        subprocess.Popen(["xdotool", "key", "--clearmodifiers", sc]) if re.fullmatch(r"[A-Za-z0-9_+.-]{1,64}", sc) else None
     elif sc in ("bri_up", "bri_down"):
         _adjust_brightness_smooth(4 if sc == "bri_up" else -4, show_osd)
     elif sc in ("fine_vol_up", "fine_vol_down"):
@@ -421,7 +431,7 @@ def _watch_suspend(lock_fh):
         prev_diff = cur_diff
 
 if __name__ == "__main__":
-    import fcntl; _lk = open("/tmp/litio_daemon.lock", "w")
+    import fcntl; _lk = open(os.path.join(_RT, "litio_daemon.lock"), "w")
     try: fcntl.flock(_lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: sys.exit(0)
     threading.Thread(target=_watch_suspend, args=(_lk,), daemon=True).start()

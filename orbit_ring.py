@@ -1,4 +1,14 @@
-import os, tempfile; _RT = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+import os, stat, tempfile
+def _get_secure_rt():
+    base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    rt = os.path.join(base, f"litio-{os.getuid()}")
+    os.makedirs(rt, mode=0o700, exist_ok=True)
+    st = os.lstat(rt)
+    if stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError(f"Unsafe runtime directory: {rt}")
+    os.chmod(rt, 0o700)
+    return rt
+_RT = _get_secure_rt()
 import itertools
 #!/usr/bin/env python3
 import os, sys, json, math, signal, threading
@@ -518,7 +528,10 @@ class OrbitRingOverlay(QWidget):
         if getattr(self, "_pinned", False) and getattr(self, "_drag_off", None) is not None and (ev.buttons() & Qt.MouseButton.LeftButton):
             if getattr(self, "_dragging", False) or (gp - self._press_pos).manhattanLength() > 6:
                 self._dragging = True
-                self.move(gp - self._drag_off)
+                scr = (QApplication.screenAt(gp) or QApplication.primaryScreen()).availableGeometry()
+                nx = max(scr.left() - 120, min((gp - self._drag_off).x(), scr.right() - 320))
+                ny = max(scr.top() - 120, min((gp - self._drag_off).y(), scr.bottom() - 320))
+                self.move(nx, ny)
                 self._write_vis_state()
                 return
         self._update_hover(gp.x(), gp.y())
@@ -956,7 +969,8 @@ if __name__ == "__main__":
     def _poll_cmd():
         if os.path.exists(CMD_F):
             try:
-                cmd = open(CMD_F).read().strip(); os.remove(CMD_F)
+                cmd = open(CMD_F, encoding="utf-8").read(128).strip(); os.remove(CMD_F)
+                if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", cmd): return
                 if cmd == "__HIDE__": _hide_orbit()
                 elif cmd == "__TRIGGER__": w.trigger_and_close(); _hide_orbit()
                 elif cmd in ("__DIAL_NEXT__", "__DIAL_PREV__"):

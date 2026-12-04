@@ -22,3 +22,9 @@ Dieses Dokument dient als direkte Vorlage für Entwicklerinnen, Entwickler und K
 >
 > **Aufgabe für die nächste Session:**
 > Implementiere die Spezial-Bubble **[HIER WUNSCH-FUNKTION EINTRAGEN, z. B. „Play/Pause + Audio-Spulen (playerctl)“ oder „Audio-Mute + Balance“]** sauber über alle 4 Bausteine (`orbit_ring.py`, `litio_daemon.py`, `gui.py`, `locales/*.json`), ohne bestehende Bubbles oder die Dial-Rotation zu beeinträchtigen.
+
+---
+
+## Aktuelle Spezial-Bubbles im Überblick
+* **`sys_media` (Media Play/Pause & Seek)**: Zweifarbiger Rotationsring, Track-Anzeige im Orbit-Zentrum und Daumenrad-Spulen (Vor/Zurück).
+* **`orbit_pin` (Orbit anpinnen)**: Pinnt den aktiven Orbit frei verschiebbar auf dem Bildschirm an (goldener Indikator), während weitere Orbits parallel geöffnet und bedient werden können.
