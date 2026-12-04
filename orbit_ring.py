@@ -1,4 +1,4 @@
-import os, stat, tempfile
+import os, re, stat, tempfile
 def _get_secure_rt():
     base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
     rt = os.path.join(base, f"litio-{os.getuid()}")

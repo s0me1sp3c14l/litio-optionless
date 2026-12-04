@@ -363,7 +363,7 @@ def ensure_daemon_running():
         out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], default=True).strip()
         if out: return
     except Exception: pass
-    subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), f"litio-{os.getuid()}", "litio.log"), "a"), stderr=subprocess.STDOUT)
+    subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open((lambda d: (os.makedirs(d, mode=0o700, exist_ok=True), os.path.join(d, "litio.log"))[1])(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), f"litio-{os.getuid()}")), "a"), stderr=subprocess.STDOUT)
 
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
