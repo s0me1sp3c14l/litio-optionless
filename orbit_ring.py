@@ -623,13 +623,13 @@ class OrbitRingOverlay(QWidget):
         threading.Thread(target=_poll, daemon=True).start()
 
     def wheelEvent(self, ev):
-        dy = ev.angleDelta().y()
+        dy = ev.angleDelta().y() or (ev.pixelDelta().y() * 8)
         if dy == 0: return
         acc = getattr(self, "_w_acc", 0)
         if (acc > 0 and dy < 0) or (acc < 0 and dy > 0): acc = 0
         acc += dy
-        if abs(acc) < 90: self._w_acc = acc; return
-        self._w_acc = max(-90, min(90, acc - (90 if acc > 0 else -90)))
+        if abs(acc) < 45: self._w_acc = acc; return
+        self._w_acc = max(-45, min(45, acc - (45 if acc > 0 else -45)))
         now_w = time.monotonic()
         if now_w - getattr(self, "_w_rate_t", 0.0) < 0.024: return
         self._w_rate_t = now_w

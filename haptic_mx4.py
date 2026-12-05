@@ -15,7 +15,7 @@ import os, glob, json, select, time, threading, subprocess, shutil
 PROFILES_FILE = os.path.expanduser("~/.config/litio-optionless/profiles.json")
 CID_SLOTS = {
     b'\x00\x52': "middle_click", b'\x00\x53': "back", b'\x00\x56': "forward",
-    b'\x00\xc3': "gesture_click", b'\x00\xc4': "mode_shift", b'\x01\xa0': "haptic_panel",
+    b'\x00\xc3': "gesture_click", b'\x00\xc4': "mode_shift", b'\x00\xd7': "mode_shift", b'\x01\xa0': "haptic_panel",
 }
 
 MX_BT_PIDS = ("0000046D:0000B012", "0000046D:0000B019", "0000046D:0000B01E", "0000046D:0000B023", "0000046D:0000B028", "0000046D:0000B034", "0000046D:0000B042", "0000046D:0000B043")
@@ -190,6 +190,7 @@ def _init_mx4(fd, slot):
 SS_CMD_FILE = os.path.join(_RT, "litio_ss.json")
 _saved_ss_before_lock = None
 _cur_wheel_mode = 2
+_cached_idx_ss = {}
 
 def queue_smartshift_cmd(cmd, active=True, threshold=15):
     try: json.dump({"cmd": cmd, "active": bool(active), "threshold": int(threshold), "ts": time.time()}, open(SS_CMD_FILE, "w"))
@@ -209,8 +210,11 @@ def process_smartshift_ipc(fd, slot):
     try: req = json.load(open(SS_CMD_FILE)); os.remove(SS_CMD_FILE)
     except Exception: return
     cmd = req.get("cmd", ""); print("[SS-IPC] recv:", req, flush=True)
-    r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.15)
-    idx_ss = r_ss[4] if (r_ss and len(r_ss) >= 5 and r_ss[4]) else 17
+    idx_ss = _cached_idx_ss.get(slot)
+    if not idx_ss:
+        r_ss = _hid_xfer(fd, bytes([0x11, slot, 0x00, 0x0A, 0x21, 0x11]), wait=0.15)
+        idx_ss = r_ss[4] if (r_ss and len(r_ss) >= 5 and r_ss[4]) else 17
+        _cached_idx_ss[slot] = idx_ss
     pct = int(_active_ss_cfg().get("torque", 75))
     if cmd in ("lock", "ratchet", "freespin"):
         if _saved_ss_before_lock is None:

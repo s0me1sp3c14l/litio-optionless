@@ -50,12 +50,25 @@ def active_wm_class():
 def send_combo(sc):
     if sc.lower() in ("xf86audioplay","sys_media","sys_track_skip","xf86audioprev","xf86audionext","media_seek_fwd","media_seek_back"):
         cmd = {"xf86audioplay":"play-pause","sys_media":"play-pause","sys_track_skip":"play-pause","xf86audioprev":"previous","xf86audionext":"next","media_seek_fwd":"position 5+","media_seek_back":"position 5-"}[sc.lower()]
-        pls = subprocess.getoutput("playerctl -l 2>/dev/null").splitlines()
-        wm = active_wm_class()
-        keys = ["firefox", "chromium", "chrome", "brave", "vivaldi", "spotify", "rhythmbox", "vlc", "mpv"]
-        fg = next((k for k in keys if k in wm), None)
-        target = next((x for x in pls if fg and fg in x.lower()), None) if fg else None
-        if not target: target = next((x for x in pls if "rhythmbox" in x.lower()), None)
+        try:
+            raw = subprocess.check_output(["playerctl", "-a", "-f", "{{playerInstance}} {{status}}"], stderr=subprocess.DEVNULL, timeout=0.35).decode("utf-8", "ignore").splitlines()
+        except Exception:
+            raw = []
+        players = [(ln.rsplit(" ", 1)[0].strip(), ln.rsplit(" ", 1)[1].strip().lower()) for ln in raw if " " in ln]
+        browsers = ("firefox", "chromium", "chrome", "brave", "vivaldi", "opera", "edge")
+        dedicated = ("rhythmbox", "spotify", "vlc", "mpv", "strawberry", "clementine", "audacious", "elisa", "lollypop", "amberol")
+        pref = ""
+        try: pref = str(json.load(open(PROFILES_FILE, encoding="utf-8")).get("media_player", "")).lower()
+        except Exception: pass
+        target = next((p for p, _ in players if pref and pref in p.lower()), None)
+        if not target:
+            target = next((p for p, st in players if st == "playing" and not any(b in p.lower() for b in browsers)), None)
+        if not target:
+            target = next((p for p, st in players if st == "playing"), None)
+        if not target:
+            target = next((p for p, _ in players if any(d in p.lower() for d in dedicated)), None)
+        if not target and players:
+            target = players[0][0]
         subprocess.Popen(["playerctl", "-p", target, *cmd.split()] if target else ["playerctl", *cmd.split()]); return
     parts = [p.strip() for p in sc.split("+") if p.strip()]
     mod_map = {"ctrl": keyboard.Key.ctrl_l, "control_l": keyboard.Key.ctrl_l, "alt": keyboard.Key.alt_l, "alt_l": keyboard.Key.alt_l, "shift": keyboard.Key.shift_l, "super_l": keyboard.Key.cmd}
@@ -286,9 +299,11 @@ class LitioDaemon:
             if au and au in dp and (au.split("|")[0].lower() in dl or dl in au.split("|")[0].lower()):
                 profs = dp[au]
             else:
+                matched_dev = False
                 for uid, dprofs in dp.items():
                     m_base = uid.split("|")[0].lower()
-                    if m_base in dl or dl in m_base: profs = dprofs; break
+                    if m_base in dl or dl in m_base: profs = dprofs; matched_dev = True; break
+                if not matched_dev: profs = {"Global (Standard)": {"wm_classes": [], "buttons": {}, "gestures": {}}}
         gl = profs.get("Global (Standard)", {})
         if ("orbit_ring" in wm or "litio" in wm) and self.last_prof and self.last_prof in profs:
             return cfg, profs[self.last_prof], gl

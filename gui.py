@@ -1,3 +1,4 @@
+import time
 import os, sys; APP_DIR = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, APP_DIR)
 import haptic_mx4
 #!/usr/bin/env python3
@@ -132,21 +133,29 @@ def query_connected_mice(devices_dict):
         if cnts[d["name"]] > 1:
             ord_i[d["name"]] = ord_i.get(d["name"], 0) + 1
             d["tag"] = f"#{ord_i[d['name']]} · {d['conn']}"
+    now_t = time.monotonic(); gc = globals().setdefault("_MICE_GRACE", {})
+    for d in res: gc[d["uid"]] = (now_t, dict(d))
+    live = {d["uid"] for d in res}
+    for u, (ts, prev_d) in list(gc.items()):
+        if u not in live and (now_t - ts) < 12.0: res.append(dict(prev_d))
+        elif (now_t - ts) >= 12.0: gc.pop(u, None)
     return res
 
 class DeviceStatusPill(QFrame):
-    def __init__(self, conn="Bolt / USB", battery=85, parent=None, on_bolt_click=None):
+    def __init__(self, conn="Bolt / USB", battery=85, parent=None, on_bolt_click=None, on_bt_click=None):
         super().__init__(parent)
-        self.setObjectName("StatusPill"); self.setFixedSize(96, 34); self.conn, self.battery, self.on_bolt_click = conn, battery, on_bolt_click
+        self.setObjectName("StatusPill"); self.setFixedSize(96, 34); self.conn, self.battery, self.on_bolt_click, self.on_bt_click = conn, battery, on_bolt_click, on_bt_click
         self._sync_bolt_hint()
     def _sync_bolt_hint(self):
         is_bolt = "bolt" in self.conn.lower() and callable(self.on_bolt_click)
-        self.setCursor(Qt.CursorShape.PointingHandCursor if is_bolt else Qt.CursorShape.ArrowCursor)
-        self.setToolTip(tr("🔌 Klicken für Logi Bolt Empfänger-Details & belegte Ports") if is_bolt else self.conn)
+        is_bt = "bluetooth" in self.conn.lower() and callable(self.on_bt_click)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if (is_bolt or is_bt) else Qt.CursorShape.ArrowCursor)
+        self.setToolTip(tr("🔌 Klicken für Logi Bolt Empfänger-Details & belegte Ports") if is_bolt else (tr("🔵 Klicken für Bluetooth-Inspektor & Live-Funktionstest") if is_bt else self.conn))
     def set_status(self, conn, battery): self.conn, self.battery = conn, battery; self._sync_bolt_hint(); self.update()
     def mousePressEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton and "bolt" in self.conn.lower() and callable(self.on_bolt_click):
-            self.on_bolt_click(); e.accept(); return
+        if e.button() == Qt.MouseButton.LeftButton:
+            if "bolt" in self.conn.lower() and callable(self.on_bolt_click): self.on_bolt_click(); e.accept(); return
+            if "bluetooth" in self.conn.lower() and callable(self.on_bt_click): self.on_bt_click(); e.accept(); return
         super().mousePressEvent(e)
     def paintEvent(self, e):
         super().paintEvent(e); p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -175,7 +184,7 @@ class DevicePickerCard(QWidget):
         sub_t = dev_info.get("tag", "") if not alias else f"{dev_info['name']} · {dev_info.get('conn', '')}"
         if sub_t:
             tl = QLabel(sub_t); tl.setStyleSheet("font-size: 11px; font-weight: 600; color: #C084FC; background: transparent;"); tl.setAlignment(Qt.AlignmentFlag.AlignCenter); vl.addWidget(tl)
-        row = QHBoxLayout(); row.addStretch(); row.addWidget(DeviceStatusPill(dev_info["conn"], dev_info["battery"], on_bolt_click=on_bolt_click)); row.addStretch(); vl.addLayout(row)
+        row = QHBoxLayout(); row.addStretch(); row.addWidget(DeviceStatusPill(dev_info["conn"], dev_info["battery"], on_bolt_click=on_bolt_click, on_bt_click=lambda d=dev_info: self.window().open_bluetooth_overlay(d) if hasattr(self.window(), "open_bluetooth_overlay") else None)); row.addStretch(); vl.addLayout(row)
     def enterEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.08); self.anim.start()
     def leaveEvent(self, e): self.anim.stop(); self.anim.setStartValue(self._scale); self.anim.setEndValue(1.0); self.anim.start()
     def mousePressEvent(self, e):
@@ -499,6 +508,100 @@ class LitioOptionlessWindow(QMainWindow):
         _render_slots(force=True)
         tm = QTimer(ov); tm.timeout.connect(_render_slots); tm.start(2000)
         vl.addStretch(); cb = QPushButton(tr("Schließen")); cb.setObjectName("AccentBtn"); cb.clicked.connect(ov.deleteLater); vl.addWidget(cb, 0, Qt.AlignmentFlag.AlignRight); ov.show()
+    def open_bluetooth_overlay(self, dev):
+        ov = QFrame(self); ov.setObjectName("SubOv"); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("QFrame#SubOv { background-color: rgba(10, 8, 16, 220); }")
+        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(760, 540); card.move((self.width()-760)//2, (self.height()-540)//2)
+        vl = QVBoxLayout(card); vl.setContentsMargins(24, 20, 24, 20); vl.setSpacing(12)
+        uid = dev.get("uid", dev["name"]); mac = dev.get("bt_mac", ""); al = self.config.get("device_aliases", {}).get(uid, "")
+        hrow = QHBoxLayout()
+        hdr = QLabel(f"🔵 {al} ({dev['name']})" if al else f"🔵 {dev['name']} · Bluetooth Inspektor")
+        hdr.setStyleSheet("font-size: 17px; font-weight: 800; color: #818CF8; background: transparent;"); hrow.addWidget(hdr, 1)
+        if mac:
+            ub = QPushButton(tr("🔓 Entkoppeln")); ub.setObjectName("SecondaryBtn")
+            def _unp():
+                if self._ask_confirm(tr("Bluetooth entkoppeln"), tr("Bluetooth-Kopplung für „{m}“ ({mac}) wirklich entfernen?").format(m=dev["name"], mac=mac)):
+                    if hasattr(haptic_mx4, "unpair_bluetooth_mac"): haptic_mx4.unpair_bluetooth_mac(mac)
+                    ov.deleteLater(); self._poll_devices()
+            ub.clicked.connect(_unp); hrow.addWidget(ub)
+        vl.addLayout(hrow)
+        bt_raw = ""
+        if mac:
+            try: bt_raw = subprocess.check_output(["bluetoothctl", "info", mac], stderr=subprocess.DEVNULL, timeout=0.8).decode("utf-8", "ignore")
+            except Exception: pass
+        rssi_m = re.search(r"RSSI:\s*(-?\d+)", bt_raw); modal_m = re.search(r"Modalias:\s*(\S+)", bt_raw)
+        meta_parts = [f"MAC: {mac or '—'}", f"{tr('Akku')}: {dev.get('battery', 80)}%"]
+        if rssi_m: meta_parts.append(f"RSSI: {rssi_m.group(1)} dBm")
+        if modal_m: meta_parts.append(f"ID: {modal_m.group(1)}")
+        meta = QLabel("  ·  ".join(meta_parts)); meta.setStyleSheet("color: #B4A8C8; font-size: 12px; background: #100E15; border: 1px solid #2C273A; border-radius: 8px; padding: 8px 12px;"); vl.addWidget(meta)
+        body = QHBoxLayout(); body.setSpacing(18)
+        left = QVBoxLayout(); left.setSpacing(8)
+        lt = QLabel(tr("📋 Tasten-Zuordnung & Register-Legende")); lt.setStyleSheet("font-size: 13px; font-weight: 700; color: #C084FC; background: transparent;"); left.addWidget(lt)
+        dp_profs = self.config.get("device_profiles", {}).get(uid, {})
+        gp_btns = dp_profs.get("Global (Standard)", {}).get("buttons", {}) if dp_profs else {}
+        gp_orbs = dp_profs.get("Global (Standard)", {}).get("orbit_rings", {}) if dp_profs else {}
+        cids_map = self.devices.get(dev["name"], {}).get("cids", {})
+        for sk, slbl, cid_h in [("middle_click", tr("Mittelklick (Rad)"), cids_map.get("middle", "0x52")), ("back", tr("Daumentaste Zurück"), cids_map.get("back", "0x53")), ("forward", tr("Daumentaste Vor"), cids_map.get("forward", "0x56")), ("gesture_click", tr("Daumen-Gestentaste"), cids_map.get("gesture", "0xc3")), ("mode_shift", tr("Mode-Shift-Taste"), cids_map.get("mode_shift", "0xc4"))]:
+            act_v = "🌀 Orbit (" + str(len(gp_orbs.get(sk, []))) + " Bubbles)" if gp_orbs.get(sk) else (gp_btns.get(sk) or tr("Standard / Nativ"))
+            r_l = QLabel(f"<span style='color:#818CF8;font-family:monospace;'>[{cid_h}]</span> <b>{slbl}:</b> <span style='color:#E2D9F3;'>{act_v}</span>")
+            r_l.setStyleSheet("font-size: 12px; background: #14111D; border: 1px solid #262133; border-radius: 6px; padding: 6px 9px;"); left.addWidget(r_l)
+        hint_l = QLabel(tr("💡 Live-Test aktiv: Drücke Tasten, drehe das Rad oder bewege die Maus, um SVG-Ebenen & Bewegungs-Vektor zu testen.")); hint_l.setWordWrap(True); hint_l.setStyleSheet("color: #9C94AD; font-size: 11px; background: transparent; margin-top: 4px;"); left.addWidget(hint_l); left.addStretch()
+        body.addLayout(left, 1)
+        class _BtLiveCanvas(QWidget):
+            def __init__(self, m_name, parent=None):
+                super().__init__(parent); self.setFixedSize(290, 355); self.m_name = m_name
+                self.active_ids = {}; self.scroll_phase = 0.0; self.vel_x = 0.0; self.vel_y = 0.0; self._last_pos = QCursor.pos()
+                self.sh = QGraphicsDropShadowEffect(self); self.sh.setColor(QColor(168, 85, 247, 210)); self.sh.setBlurRadius(18); self.sh.setOffset(0, 0); self.setGraphicsEffect(self.sh)
+                self.tm = QTimer(self); self.tm.timeout.connect(self._tick); self.tm.start(25)
+                try:
+                    from pynput import mouse as pm
+                    def _on_c(x, y, btn, pressed):
+                        tid = {pm.Button.left: "mbleft", pm.Button.right: "mbright", pm.Button.middle: "scrollwheel", pm.Button.x1: "thback", pm.Button.x2: "thfwd"}.get(btn)
+                        if tid: self.active_ids[tid] = time.monotonic() + (2.0 if pressed else 0.18)
+                    def _on_s(x, y, dx, dy):
+                        if dy != 0: self.active_ids["scrollwheel"] = time.monotonic() + 0.35; self.scroll_phase = max(-1.0, min(1.0, self.scroll_phase + (0.65 if dy > 0 else -0.65)))
+                        if dx != 0: self.active_ids["thumbwheel"] = time.monotonic() + 0.35
+                    self._lst = pm.Listener(on_click=_on_c, on_scroll=_on_s); self._lst.daemon = True; self._lst.start()
+                except Exception: self._lst = None
+            def cleanup(self):
+                self.tm.stop()
+                try:
+                    if self._lst: self._lst.stop()
+                except Exception: pass
+            def _tick(self):
+                cp = QCursor.pos(); dx, dy = cp.x() - self._last_pos.x(), cp.y() - self._last_pos.y(); self._last_pos = cp
+                self.vel_x = self.vel_x * 0.78 - dx * 0.65; self.vel_y = self.vel_y * 0.78 - dy * 0.65
+                spd = math.hypot(self.vel_x, self.vel_y)
+                self.sh.setOffset(max(-34.0, min(34.0, self.vel_x)), max(-34.0, min(34.0, self.vel_y)))
+                self.sh.setBlurRadius(min(52.0, 14.0 + spd * 1.1)); self.sh.setColor(QColor(168, 85, 247, min(250, int(135 + spd * 3.5))))
+                self.scroll_phase *= 0.84
+                if abs(self.scroll_phase) < 0.02: self.scroll_phase = 0.0
+                self.update()
+            def paintEvent(self, e):
+                p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                mk = {"MX Master": "mx_master", "MX Master 2S": "mx_master_2s", "MX Master 3": "mx_master_3s", "MX Master 3S": "mx_master_3s", "MX Master 4": "mx_master_4"}.get(self.m_name, "mx_master_3s")
+                sp = os.path.join(APP_DIR, f"{mk}.svg")
+                if not os.path.exists(sp): return
+                now = time.monotonic(); lit = {k for k, exp in self.active_ids.items() if exp > now}
+                rx_xml = ET.fromstring(open(sp, encoding="utf-8").read())
+                for el in rx_xml.iter():
+                    eid = el.get("id", "")
+                    if eid in lit:
+                        col_h = "#C084FC" if eid in ("scrollwheel", "thumbwheel") else "#22D3EE"
+                        for sub in el.iter():
+                            if "stroke" in sub.attrib: sub.set("stroke", col_h)
+                            if sub.get("fill") not in (None, "none"): sub.set("fill", col_h)
+                            if "style" in sub.attrib: sub.set("style", re.sub(r"stroke:[^;]+", f"stroke:{col_h}", re.sub(r"fill:(?!none)[^;]+", f"fill:{col_h}", sub.get("style"))))
+                rnd = QSvgRenderer(QByteArray(ET.tostring(rx_xml, encoding="utf-8"))); ds = rnd.defaultSize()
+                if ds.width() > 0 and ds.height() > 0:
+                    sc = min(210.0 / ds.width(), 310.0 / ds.height()); nw, nh = ds.width() * sc, ds.height() * sc
+                    rx, ry = (self.width() - nw) / 2.0, (self.height() - nh) / 2.0; rnd.render(p, QRectF(rx, ry, nw, nh))
+                    if abs(self.scroll_phase) > 0.03:
+                        wy = ry + nh * 0.23 - self.scroll_phase * 14.0
+                        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(34, 211, 238, 190)); p.drawRoundedRect(QRectF(self.width()/2.0 - 5.0, wy - 7.0, 10.0, 14.0), 4.0, 4.0)
+        canvas = _BtLiveCanvas(dev["name"], card); ov.destroyed.connect(canvas.cleanup); body.addWidget(canvas, 0, Qt.AlignmentFlag.AlignCenter)
+        vl.addLayout(body)
+        cb = QPushButton(tr("Schließen")); cb.setObjectName("AccentBtn"); cb.clicked.connect(ov.deleteLater); vl.addWidget(cb, 0, Qt.AlignmentFlag.AlignRight); ov.show()
+
     def open_about_overlay(self):
         ov = QFrame(self); ov.setObjectName("SubOv"); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("QFrame#SubOv { background-color: rgba(10, 8, 16, 210); }")
         card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(480, 310); card.move((self.width()-480)//2, (self.height()-310)//2)
@@ -540,6 +643,7 @@ class LitioOptionlessWindow(QMainWindow):
         if getattr(self, "inact_cb", None) and self.inact_cb.isChecked():
             for uid in self.config.get("device_profiles", {}):
                 if uid in seen_uids or uid.endswith("|demo"): continue
+                if not any(t in uid for t in ("|bolt:", "|bt:", "|usb:")): continue
                 m_name = uid.split("|")[0]
                 if m_name in self.devices:
                     b_sl = int(uid.split(":")[1]) if "|bolt:" in uid and uid.split(":")[1].isdigit() else None
@@ -714,19 +818,22 @@ class LitioOptionlessWindow(QMainWindow):
                 dp[uid] = json.loads(json.dumps(self.config.get("profiles", {})))
                 self._copy_compatible_device_profile(uid, uid)
             else:
-                dlg = QDialog(self); dlg.setWindowTitle(tr("Neues Gerät einrichten")); dlg.setModal(True); dlg.setFixedWidth(480)
-                dlg.setStyleSheet("QDialog { background-color: #16131E; border: 1px solid #3B3352; border-radius: 14px; } QLabel { color: #F3F0F8; font-size: 13px; background: transparent; }")
-                vl = QVBoxLayout(dlg); vl.setContentsMargins(22, 20, 22, 18); vl.setSpacing(14)
-                tl = QLabel(tr("Neues Gerät einrichten ({u})").format(u=self.config.get("device_aliases", {}).get(uid) or dev.get("name", uid.split("|")[0]))); tl.setStyleSheet("font-size: 15px; font-weight: 800; color: #C084FC;"); vl.addWidget(tl)
-                ml = QLabel(tr("Wie möchtest du dieses Gerät einrichten?")); ml.setWordWrap(True); ml.setStyleSheet("color: #D8CEE8;"); vl.addWidget(ml)
-                choice = {"mode": None}
+                loop = QEventLoop(self); choice = {"mode": None}
+                ov = QFrame(self); ov.setObjectName("SubOv"); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("QFrame#SubOv { background-color: rgba(8, 6, 14, 225); }")
+                ov._on_esc = loop.quit
+                card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(660, 235); card.move((self.width()-660)//2, (self.height()-235)//2)
+                vl = QVBoxLayout(card); vl.setContentsMargins(24, 20, 24, 18); vl.setSpacing(12)
+                d_title = self.config.get("device_aliases", {}).get(uid) or uid.split("|")[0]
+                tl = QLabel(tr("Neues Gerät einrichten ({u})").format(u=d_title)); tl.setStyleSheet("font-size: 16px; font-weight: 800; color: #C084FC; background: transparent;"); vl.addWidget(tl)
+                ml = QLabel(tr("Für diese Hardware-Verbindung liegt noch kein Profil vor. Wie möchtest du starten?")); ml.setWordWrap(True); ml.setStyleSheet("color: #E8E3F2; font-size: 13px; background: transparent;"); vl.addWidget(ml); vl.addStretch()
                 row = QHBoxLayout(); row.setSpacing(8)
-                b_pre = QPushButton(tr("✨ Vordefiniert")); b_pre.setObjectName("AccentBtn"); b_pre.clicked.connect(lambda: (choice.update(mode="pre"), dlg.accept())); row.addWidget(b_pre)
-                existing = [u for u in dp if not u.endswith("|demo")]
+                b_pre = QPushButton(tr("✨ Vordefiniert")); b_pre.setObjectName("AccentBtn"); b_pre.clicked.connect(lambda: (choice.update(mode="pre"), loop.quit())); row.addWidget(b_pre)
+                existing = [u for u in dp if not u.endswith("|demo") and any(t in u for t in ("|bolt:", "|bt:", "|usb:"))]
                 if existing:
-                    b_cpy = QPushButton(tr("📥 Übernehmen...")); b_cpy.setObjectName("SecondaryBtn"); b_cpy.clicked.connect(lambda: (choice.update(mode="cpy"), dlg.accept())); row.addWidget(b_cpy)
-                b_emp = QPushButton(tr("🧹 Start from Scratch")); b_emp.setObjectName("SecondaryBtn"); b_emp.clicked.connect(lambda: (choice.update(mode="emp"), dlg.accept())); row.addWidget(b_emp)
-                vl.addLayout(row); dlg.exec()
+                    b_cpy = QPushButton(tr("📥 Übernehmen...")); b_cpy.setObjectName("SecondaryBtn"); b_cpy.clicked.connect(lambda: (choice.update(mode="cpy"), loop.quit())); row.addWidget(b_cpy)
+                b_emp = QPushButton(tr("🧹 Start from Scratch")); b_emp.setStyleSheet("padding: 8px 12px;"); b_emp.setObjectName("SecondaryBtn"); b_emp.clicked.connect(lambda: (choice.update(mode="emp"), loop.quit())); row.addWidget(b_emp)
+                b_can = QPushButton(tr("Abbrechen")); b_can.setObjectName("SecondaryBtn"); b_can.clicked.connect(loop.quit); row.addWidget(b_can)
+                vl.addLayout(row); ov.show(); ov.raise_(); loop.exec(); ov.deleteLater()
                 if not choice["mode"]: return False
                 if choice["mode"] == "cpy":
                     src_u, ok = self._ask_item(tr("Hardwareprofil übernehmen"), tr("Quell-Gerät wählen:"), existing, 0)
@@ -736,11 +843,11 @@ class LitioOptionlessWindow(QMainWindow):
                     dp[uid] = json.loads(json.dumps(self.config.get("profiles", {})))
                     self._copy_compatible_device_profile(uid, uid)
                 else:
-                    dp[uid] = {"Global (Standard)": {"wm_classes": [], "buttons": {}, "gestures": {}}}
+                    dp[uid] = {"Global (Standard)": {"wm_classes": [], "buttons": {}, "gestures": {}, "orbit_rings": {}, "orbit_centers": {}, "orbit_styles": {}}}
         self.config["profiles"] = dp[uid]; self.config["active_device_uid"] = uid
         gp = dp[uid].get("Global (Standard)", {})
         for k in ("orbit_rings", "orbit_centers", "orbit_styles", "orbit_show_labels", "orbit_show_osd", "orbit_sys_color", "orbit_custom_color"):
-            if k in gp: self.config[k] = copy.deepcopy(gp[k]) if isinstance(gp[k], (dict, list)) else gp[k]
+            self.config[k] = copy.deepcopy(gp[k]) if (k in gp and isinstance(gp[k], (dict, list))) else gp.get(k, {} if k.startswith("orbit_r") or k.startswith("orbit_c") or k.startswith("orbit_s") else True)
         return True
     def open_device(self, dev):
         if self._ensure_dev_profiles(dev.get("uid") or dev["name"]) is False: return
