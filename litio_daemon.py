@@ -229,10 +229,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
             tok = f"{slot or 'default'}|{dev_name}" if dev_name else (slot or "default")
             if os.path.exists(vis_f) and prev_slot == tok:
                 open(cmd_f, "w").write("__HIDE__"); return
-            execute_action._orb_t0 = time.monotonic()
             open(cmd_f, "w").write(tok)
-        elif os.path.exists(vis_f) and time.monotonic() - getattr(execute_action, "_orb_t0", 0.0) >= 0.25:
-            open(cmd_f, "w").write("__TRIGGER__")
         return
     if sc in HOLD_MAP:
         KB.press(HOLD_MAP[sc]) if pressed else KB.release(HOLD_MAP[sc]); return
