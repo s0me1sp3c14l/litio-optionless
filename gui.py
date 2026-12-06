@@ -29,7 +29,16 @@ def _nongrab_cb_show(self):
         pop.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         pop.setAttribute(Qt.WidgetAttribute.WA_X11DoNotAcceptFocus, True)
         self.view().setMouseTracking(True)
-        self.view().setStyleSheet("QListView, QAbstractItemView { background-color: #16131E; border: 1px solid #6D28D9; outline: 0; padding: 4px; } QListView::item, QAbstractItemView::item { padding: 7px 10px; border-radius: 5px; color: #EDE8F5; } QListView::item:hover, QAbstractItemView::item:hover, QListView::item:selected, QAbstractItemView::item:selected { background-color: #9333EA; color: #FFFFFF; font-weight: 700; }")
+        self.view().setStyleSheet(
+            "QListView, QAbstractItemView { background-color: #16131E; border: 1px solid #6D28D9; outline: 0; padding: 4px; selection-background-color: #7E22CE; selection-color: #FFFFFF; } "
+            "QListView::item, QAbstractItemView::item { padding: 7px 10px; border-radius: 5px; color: #EDE8F5; border: 1px solid transparent; } "
+            "QListView::item:selected, QListView::item:selected:active, QListView::item:selected:!active, QAbstractItemView::item:selected, QAbstractItemView::item:selected:!active { background-color: #6B21A8; border: 1px solid #C084FC; color: #FFFFFF; font-weight: 700; } "
+            "QListView::item:hover, QAbstractItemView::item:hover { background-color: #9333EA; border: 1px solid #E9D5FF; color: #FFFFFF; font-weight: 700; }"
+        )
+        idx = self.view().model().index(self.currentIndex(), self.modelColumn(), self.rootModelIndex())
+        if idx.isValid():
+            self.view().setCurrentIndex(idx)
+            self.view().selectionModel().select(idx, self.view().selectionModel().SelectionFlag.ClearAndSelect)
         pop.setGeometry(g); pop.show()
         app = QApplication.instance()
         if app and not getattr(self, "_ng_flt", None):
@@ -42,6 +51,57 @@ def _nongrab_cb_show(self):
                     return False
             self._ng_flt = _NgFlt(pop); app.installEventFilter(self._ng_flt)
 QComboBox.showPopup = _nongrab_cb_show
+
+_orig_menu_exec = QMenu.exec
+def _nongrab_menu_exec(self, *args, **kwargs):
+    if not self.parent():
+        return _orig_menu_exec(self, *args, **kwargs)
+    pos = args[0] if args else QCursor.pos()
+    chosen = [None]
+    loop = QEventLoop(self)
+    self.setWindowFlags((self.windowFlags() & ~Qt.WindowType.Popup) | Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+    self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+    self.setAttribute(Qt.WidgetAttribute.WA_X11DoNotAcceptFocus, True)
+    self.setStyleSheet(
+        "QMenu { background-color: #16131E; border: 1px solid #6D28D9; border-radius: 8px; padding: 5px; color: #EDE8F5; } "
+        "QMenu::item { padding: 7px 14px; border-radius: 5px; color: #EDE8F5; } "
+        "QMenu::item:selected, QMenu::item:hover { background-color: #9333EA; color: #FFFFFF; font-weight: 700; } "
+        "QMenu::separator { height: 1px; background: #2E293D; margin: 4px 8px; }"
+    )
+    def _on_trig(act):
+        chosen[0] = act
+        self.hide()
+        if loop.isRunning():
+            loop.quit()
+    self.triggered.connect(_on_trig)
+    self.adjustSize()
+    self.move(pos)
+    self.show()
+    self.raise_()
+    app = QApplication.instance()
+    class _MenuNgFlt(QObject):
+        def eventFilter(ef_self, obj, ev):
+            if self.isVisible() and ev.type() == ev.Type.MouseButtonPress:
+                gp = ev.globalPosition().toPoint()
+                if not self.geometry().contains(gp):
+                    self.hide()
+                    if loop.isRunning():
+                        loop.quit()
+            return False
+    flt = _MenuNgFlt(self)
+    if app:
+        app.installEventFilter(flt)
+    try:
+        loop.exec()
+    finally:
+        if app:
+            app.removeEventFilter(flt)
+        try:
+            self.triggered.disconnect(_on_trig)
+        except Exception:
+            pass
+    return chosen[0]
+QMenu.exec = _nongrab_menu_exec
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.expanduser("~/.config/litio-optionless")
