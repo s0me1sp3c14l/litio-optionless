@@ -851,7 +851,7 @@ class OrbitRingOverlay(QWidget):
                 self._skip_orb_deg = 0.0; self.update()
             elif getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)):
                 self.update()
-        _pt = QTimer(self); _pt.timeout.connect(_tick_anim); _pt.start(16)
+        _pt = QTimer(self); _pt.timeout.connect(lambda: _tick_anim() if self.isVisible() else None); _pt.start(25)
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)
@@ -1217,12 +1217,14 @@ class OrbitRingOverlay(QWidget):
                 if cname == "track_skip":
                     self._skip_orb_deg = max(-58.0, min(58.0, getattr(self, "_skip_orb_deg", 0.0) * 0.35 + (44.0 if up else -44.0))); self.update()
                 if act_w in ("media_seek_fwd", "media_seek_back"):
+                    cur_sl_w = self.slots[self.hovered]
+                    tgt_slot = str(cur_sl_w.get("target_player", "") or "").strip()
+                    if _is_live_stream(tgt_slot):
+                        self._seek_spin_v = 0.0; self.update(); return
                     fwd = (act_w == "media_seek_fwd")
                     self._seek_spin_v = max(-26.0, min(26.0, getattr(self, "_seek_spin_v", 0.0) * 0.72 + (-11.0 if fwd else 11.0)))
                     self.update()
-                    cur_sl_w = self.slots[self.hovered]
                     step_s = int(cur_sl_w.get("seek_step", 5) or 5)
-                    tgt_slot = str(cur_sl_w.get("target_player", "") or "").strip()
                     arg_p = f"{step_s}+" if fwd else f"{step_s}-"
                     usec = (step_s * 1000000) if fwd else -(step_s * 1000000)
                     def _do_seek(ap=arg_p, us=usec, tp=tgt_slot):
@@ -1230,7 +1232,9 @@ class OrbitRingOverlay(QWidget):
                             env = _audio_env()
                             pref = tp
                             if not pref:
-                                try: pref = str(json.load(open(PROFILES_FILE, encoding="utf-8")).get("media_player", "")).strip()
+                                try:
+                                    _cfg_m = json.load(open(PROFILES_FILE, encoding="utf-8"))
+                                    pref = str(_cfg_m.get("media_target_player") or _cfg_m.get("media_player") or "").strip()
                                 except Exception: pass
                             insts = []
                             try:
@@ -1245,6 +1249,7 @@ class OrbitRingOverlay(QWidget):
                                     except Exception: pass
                             if not pl and insts: pl = insts[0]
                             if pl:
+                                if _is_live_stream(pl): return
                                 delta = float(step_s if fwd else -step_s)
                                 cur_p = litio_daemon.subprocess.check_output(["playerctl", "-p", pl, "position"], env=env, stderr=litio_daemon.subprocess.DEVNULL, text=True).strip()
                                 tgt_pos = f"{max(0.0, float(cur_p) + delta):.2f}"
@@ -1732,7 +1737,7 @@ if __name__ == "__main__":
             w._update_hover(QCursor.pos().x(), QCursor.pos().y())
     w._on_hide = _hide_orbit
     signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, QApplication.quit))
-    t = QTimer(); t.timeout.connect(_poll_cmd); t.start(10)
+    t = QTimer(); t.timeout.connect(_poll_cmd); t.start(25)
     if "--daemon" not in sys.argv: _open_for_slot(slot_arg)
     try: sys.exit(app.exec())
     finally:
