@@ -63,11 +63,15 @@ def _nongrab_cb_show(self):
     lw.setGeometry(min(pos.x(), scr.right() - w_pop - 6), pos.y(), w_pop, h_pop)
     def _pick(item):
         r = item.data(Qt.ItemDataRole.UserRole)
-        if r is not None: self.setCurrentIndex(int(r))
         lw.hide()
+        if r is not None: self.setCurrentIndex(int(r))
     lw.itemClicked.connect(_pick)
+    lw.itemActivated.connect(_pick)
     self._custom_pop = lw
-    lw.show(); lw.raise_()
+    win = self.window()
+    if win is not None:
+        win.destroyed.connect(lambda _=None, p=lw: p.deleteLater() if p else None)
+    lw.show(); lw.raise_(); lw.setFocus()
     app = QApplication.instance()
     if app:
         pops = getattr(app, "_litio_cb_pops", None)
@@ -83,6 +87,20 @@ def _nongrab_cb_show(self):
                         for p_cur in list(getattr(app, "_litio_cb_pops", [])):
                             try:
                                 if p_cur.isVisible() and not p_cur.geometry().contains(gp):
+                                    p_cur.hide()
+                            except RuntimeError:
+                                pass
+                    elif et in (ev.Type.ApplicationDeactivate, ev.Type.WindowDeactivate):
+                        for p_cur in list(getattr(app, "_litio_cb_pops", [])):
+                            try:
+                                if p_cur.isVisible() and not p_cur.isActiveWindow():
+                                    p_cur.hide()
+                            except RuntimeError:
+                                pass
+                    elif et in (ev.Type.Close, ev.Type.Hide):
+                        for p_cur in list(getattr(app, "_litio_cb_pops", [])):
+                            try:
+                                if p_cur.isVisible() and obj is not p_cur:
                                     p_cur.hide()
                             except RuntimeError:
                                 pass
