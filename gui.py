@@ -1535,7 +1535,7 @@ class LitioOptionlessWindow(QMainWindow):
             ico_row.addWidget(QLabel(tr("🖼️ Bubble-Icon:"))); ico_row.addWidget(ico_cmb, 1)
             ico_btn = QPushButton("✨ " + tr("Zustands-Studio & KI-SVG…")); ico_btn.setObjectName("SecondaryBtn")
             ico_btn.clicked.connect(lambda _, pl=p: self._open_icon_studio(dlg, pl, draft_cfg, lambda: _sync_prev(pl)))
-            ico_row.addWidget(ico_btn); cfg_vl.addLayout(ico_row)
+            ico_row.addWidget(ico_btn)
             if p.states:
                 st_ico_row = QHBoxLayout(); st_ico_row.setSpacing(6)
                 draft_cfg.setdefault("state_icons", {})
@@ -1558,11 +1558,8 @@ class LitioOptionlessWindow(QMainWindow):
                     sc_cmb.currentIndexChanged.connect(_on_si)
                     sc_box.addWidget(sc_cmb); st_ico_row.addLayout(sc_box, 1)
                 cfg_vl.addLayout(st_ico_row)
-            extra_vis = [{"key": "visual_style", "type": "select", "label": "🌊 Bubble-Visualisierung", "options": [{"value": "default", "label": "Standard (Ring / Bögen)"}, {"value": "waveform", "label": "Audio-Waveform in der Bubble"}, {"value": "balance", "label": "⚖️ Audio-Balance (Links ↔ Rechts Ring)"}], "default": "waveform" if p.plugin_id == "media_seek" else "default"}] if p.category == "Audio & Medien" and not any(x.get("key") == "visual_style" for x in p.config_schema()) else []
             import bubble_editor
-            global_fields = [f for f in p.config_schema() if not f.get("state")]
-            full_schema = bubble_editor.composition_schema(draft_cfg) + p.trigger_schema() + extra_vis + global_fields
-            self._render_plugin_schema(cfg_vl, full_schema, draft_cfg, lambda pl=p: _sync_prev(pl))
+            bubble_editor._render_grouped_fields(dlg, cfg_vl, ico_row, p, draft_cfg, lambda pl=p: (_render_state_box(pl), _sync_prev(pl)))
             _render_state_box(p)
             act_row = QHBoxLayout()
             is_dis = bubble_plugins.is_disabled(p.plugin_id)
