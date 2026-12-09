@@ -964,23 +964,25 @@ class OrbitRingOverlay(QWidget):
         try:
             from PyQt6.QtCore import QFileSystemWatcher
             self._live_w = QFileSystemWatcher([PROFILES_FILE], self)
-            def _on_live_cfg_chg(_p):
-                if os.path.exists(PROFILES_FILE) and _p not in self._live_w.files():
+            def _reload_overlay_from_disk():
+                if os.path.exists(PROFILES_FILE) and PROFILES_FILE not in self._live_w.files():
                     self._live_w.addPath(PROFILES_FILE)
                 try:
                     cfg_n = json.load(open(PROFILES_FILE, encoding="utf-8"))
-                    sl_key = getattr(self, "_btn_slot", "") or ""
-                    sl_n, ca_n, st_n, *_ = get_active_orbit_slots(cfg_n, sl_key)
-                    if sl_n:
-                        self.slots[:] = sl_n
-                        self.center_act = ca_n
-                        self.show_labels = st_n.get("show_labels", self.show_labels)
-                        self.use_sys_color = st_n.get("sys_color", self.use_sys_color)
-                        self.custom_color = st_n.get("custom_color", self.custom_color)
+                    sl_key = getattr(self, "_last_slot_arg", "") or getattr(self, "_vis_tag", "") or ""
+                    if sl_key == "default": sl_key = ""
+                    s2, ca2, ic2 = get_active_orbit_slots(cfg_n, sl_key)
+                    if s2:
+                        self.slots = list(s2)
+                        self.center_act = ca2
+                        if ic2: self.app_icon = ic2
+                        st2 = get_orbit_style(cfg_n, sl_key)
+                        self.show_labels, self.show_osd = st2["show_labels"], st2["show_osd"]
+                        self.use_sys_color, self.custom_color = st2["sys_color"], st2["custom_color"]
                         self.update()
                 except Exception:
                     pass
-            self._live_w.fileChanged.connect(_on_live_cfg_chg)
+            self._live_w.fileChanged.connect(lambda _p: QTimer.singleShot(60, _reload_overlay_from_disk))
         except Exception:
             pass
         if self.center_act:
