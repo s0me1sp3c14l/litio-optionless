@@ -101,6 +101,74 @@ def _is_live_stream(player=None):
     _LIVE_STREAM_CACHE[:] = [now, target, is_live]
     return is_live
 
+_MT_PLAYERS_CACHE = [0.0, []]
+_APP_BRAND_COLORS = {"": "#06B6D4", "spotify": "#1DB954", "firefox": "#FF7139", "chromium": "#4285F4", "chrome": "#4285F4", "brave": "#FB542B", "vivaldi": "#EF3939", "opera": "#FF1B2D", "edge": "#0078D7", "rhythmbox": "#3584E4", "vlc": "#FF8800", "mpv": "#8B5CF6", "strawberry": "#EC4899", "clementine": "#F97316", "audacious": "#38BDF8", "elisa": "#14B8A6", "amberol": "#22C55E"}
+
+def _player_brand_info(inst):
+    low = (inst or "").lower().split(".")[0]
+    if not low: return ("Auto", "audio-speakers-symbolic", QColor("#06B6D4"))
+    col_hex = next((v for k, v in _APP_BRAND_COLORS.items() if k and k in low), "#A855F7")
+    return (low.capitalize(), low, QColor(col_hex))
+
+def _get_media_target_choices():
+    now = time.monotonic()
+    if now - _MT_PLAYERS_CACHE[0] > 1.2:
+        insts = []
+        try:
+            env = _audio_env() if "_audio_env" in globals() else os.environ.copy()
+            raw = litio_daemon.subprocess.check_output(["playerctl", "-l"], env=env, stderr=litio_daemon.subprocess.DEVNULL, text=True, timeout=0.25).splitlines()
+            insts = [x.strip() for x in raw if x.strip()]
+        except Exception: pass
+        _MT_PLAYERS_CACHE[:] = [now, [""] + insts]
+    return _MT_PLAYERS_CACHE[1] or [""]
+
+def _step_media_target(step=1):
+    choices = _get_media_target_choices()
+    cur = _get_target_player()
+    cur_i = next((i for i, c in enumerate(choices) if c == cur or (cur and c and cur.lower() in c.lower())), 0)
+    nxt = choices[(cur_i + step) % len(choices)]
+    try:
+        cfg = {}
+        try: cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
+        except Exception: pass
+        cfg["media_target_player"] = nxt
+        tmp_f = PROFILES_FILE + ".tmp"
+        with open(tmp_f, "w", encoding="utf-8") as f: json.dump(cfg, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_f, PROFILES_FILE)
+        _LIVE_STREAM_CACHE[0] = 0.0
+    except Exception: pass
+    return nxt
+
+def _draw_media_target_ring(p, bx, by, rb, item):
+    choices = _get_media_target_choices()
+    cur = _get_target_player()
+    cur_i = next((i for i, c in enumerate(choices) if c == cur or (cur and c and cur.lower() in c.lower())), 0)
+    n = max(1, len(choices))
+    p.save()
+    r_seg = rb + 4.5
+    rect = QRectF(bx - r_seg, by - r_seg, r_seg * 2.0, r_seg * 2.0)
+    gap_deg = 8.0 if n > 1 else 0.0
+    span_each = (360.0 / n) - gap_deg
+    for idx, ch in enumerate(choices):
+        _, _, col = _player_brand_info(ch)
+        is_sel = (idx == cur_i)
+        start_deg = 90.0 - (idx * (360.0 / n)) - (gap_deg * 0.5)
+        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 245 if is_sel else 85), 4.4 if is_sel else 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(rect, int(start_deg * 16), -int(max(6.0, span_each) * 16))
+        if is_sel:
+            mid_rad = math.radians((idx + 0.5) * (360.0 / n) - 90.0)
+            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(255, 255, 255, 240))
+            p.drawEllipse(QPointF(bx + math.cos(mid_rad) * r_seg, by + math.sin(mid_rad) * r_seg), 3.0, 3.0)
+    nice, icon_name, _ = _player_brand_info(choices[cur_i])
+    ico = QIcon.fromTheme(icon_name)
+    if not ico.isNull() and choices[cur_i]:
+        sz = int(rb * 0.62)
+        p.drawPixmap(int(bx - sz * 0.5), int(by - sz * 0.58), ico.pixmap(sz, sz))
+    p.setFont(QFont("Sans Serif", 7, QFont.Weight.Bold)); p.setPen(QColor(255, 255, 255, 230))
+    p.drawText(QRectF(bx - rb, by + rb * 0.14, rb * 2.0, 16), Qt.AlignmentFlag.AlignCenter, nice.upper()[:9])
+    p.restore()
+
 def _resolve_bubble_state(item):
     if not isinstance(item, dict): return ("", None, "")
     if item.get("base_action") == "status_play":
@@ -443,6 +511,10 @@ class BubbleSandboxPreview(QWidget):
             step_s = int(self.item.get("seek_step", 5) or 5)
             if _is_live_stream(): self._emit_cmd("🚫 Livestream", "Spulen blockiert"); return
             self._emit_cmd("⏩ Spulen +" + str(step_s) + "s" if up else "⏪ Spulen -" + str(step_s) + "s", f"position {step_s}+" if up else f"position {step_s}-"); return
+        if self.item.get("plugin_id") == "media_target" or self.item.get("action") in ("media_target_cycle", "media_target_next", "media_target_prev"):
+            nxt = _step_media_target(1 if up else -1)
+            nice, _, _ = _player_brand_info(nxt)
+            self._emit_cmd("🎯 Medienziel", nice); return
         if self.item.get("action") in ("power_profile_cycle", "sys_power") or self.item.get("plugin_id") == "power_profile":
             steps = (33, 67, 100); names = ["🟢 Energiesparen (120°)", "🟡 Ausgewogen (240°)", "🔴 Leistung (360°)"]
             cur_i = 0 if self._gauge_val <= 40 else (1 if self._gauge_val < 90 else 2)
@@ -759,6 +831,7 @@ WHEEL_BUBBLE_CLASSES = {
     "power_profile": {"actions": ("power_profile_cycle", "sys_power"), "up": "power_profile_up", "down": "power_profile_down", "delay": 240, "ratchet": True, "debounce": 0.30},
     "media_seek":    {"actions": ("sys_media", "media_seek_fwd", "media_seek_back"), "up": "media_seek_fwd", "down": "media_seek_back", "delay": 55, "ratchet": False},
     "track_skip":    {"actions": ("sys_track_skip",), "up": "XF86AudioNext", "down": "XF86AudioPrev", "delay": 120, "ratchet": True, "debounce": 0.14},
+    "media_target":  {"actions": ("media_target_cycle", "media_target_next", "media_target_prev"), "up": "media_target_next", "down": "media_target_prev", "delay": 140, "ratchet": True, "debounce": 0.14},
 }
 
 def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None):
@@ -770,6 +843,9 @@ def _special_bubble_glow(act_s, gauge_state=None, custom_hex="", slot_item=None)
         return c or QColor("#A855F7")
     if act_s == "orbit_pin":
         return c or QColor("#F59E0B")
+    if act_s in ("media_target_cycle", "media_target_next", "media_target_prev"):
+        _, _, mc = _player_brand_info(_get_target_player())
+        return c or mc
     if act_s == "sys_track_skip":
         return c or _parse_hex_rgba(it.get("skip_ring_color", "")) or QColor("#06B6D4")
     if act_s in ("sys_media", "media_seek_fwd", "media_seek_back"):
@@ -1228,6 +1304,12 @@ class OrbitRingOverlay(QWidget):
                             if osd: litio_daemon.subprocess.Popen(["notify-send", "-t", "1200", "-h", "string:x-canonical-private-synchronous:litio-pwr", "Power Profile", nxt])
                     threading.Thread(target=_step_pwr, daemon=True).start(); return
                 act_w = sp["up"] if up else sp["down"]
+                if cname == "media_target":
+                    nxt = _step_media_target(1 if up else -1)
+                    nice, _, _ = _player_brand_info(nxt)
+                    self._gauge = ("mtarget", 100, f"🎯 {nice}")
+                    threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
+                    self.update(); return
                 if cname == "track_skip":
                     self._skip_orb_deg = max(-58.0, min(58.0, getattr(self, "_skip_orb_deg", 0.0) * 0.35 + (44.0 if up else -44.0))); self.update()
                 if act_w in ("media_seek_fwd", "media_seek_back"):

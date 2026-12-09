@@ -288,6 +288,24 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
             "sys_settings":  (["systemsettings"] if "kde" in de or "plasma" in de else ["gnome-control-center"] if "gnome" in de else ["xfce4-settings-manager"] if "xfce" in de else ["mate-control-center"] if "mate" in de else []) + ["cinnamon-settings", "gnome-control-center", "systemsettings", "xfce4-settings-manager"],
         }[sc]
         subprocess.Popen(["bash", "-c", " || ".join(cmds)])
+    elif sc in ("media_target_cycle", "media_target_next", "media_target_prev"):
+        step = -1 if sc == "media_target_prev" else 1
+        try: raw = subprocess.check_output(["playerctl", "-l"], stderr=subprocess.DEVNULL, timeout=0.35).decode("utf-8", "ignore").splitlines()
+        except Exception: raw = []
+        choices = [""] + [x.strip() for x in raw if x.strip()]
+        cfg = {}
+        try: cfg = json.load(open(PROFILES_FILE, encoding="utf-8"))
+        except Exception: pass
+        cur = str(cfg.get("media_target_player") or "").strip()
+        cur_i = next((i for i, c in enumerate(choices) if c == cur or (cur and c and cur.lower() in c.lower())), 0)
+        nxt = choices[(cur_i + step) % len(choices)]
+        cfg["media_target_player"] = nxt
+        tmp_f = PROFILES_FILE + ".tmp"
+        with open(tmp_f, "w", encoding="utf-8") as f: json.dump(cfg, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_f, PROFILES_FILE)
+        if show_osd:
+            lbl = "Auto (Smart)" if not nxt else nxt.split(".")[0].capitalize()
+            subprocess.Popen(["notify-send", "-t", "1200", "-h", "string:x-canonical-private-synchronous:litio-mtarget", "🎯 Medienziel", lbl])
     elif sc in ("power_profile_cycle", "power_profile_up", "power_profile_down"):
         mode = "up" if sc == "power_profile_up" else ("down" if sc == "power_profile_down" else "cycle")
         def _do_pwr(m=mode, osd=show_osd):
