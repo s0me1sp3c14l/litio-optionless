@@ -145,28 +145,45 @@ def _draw_media_target_ring(p, bx, by, rb, item):
     cur_i = next((i for i, c in enumerate(choices) if c == cur or (cur and c and cur.lower() in c.lower())), 0)
     n = max(1, len(choices))
     p.save()
-    r_seg = rb + 4.5
+    r_seg = rb + 5.5
     rect = QRectF(bx - r_seg, by - r_seg, r_seg * 2.0, r_seg * 2.0)
-    gap_deg = 8.0 if n > 1 else 0.0
-    span_each = (360.0 / n) - gap_deg
+    step_deg = 360.0 / n
+    gap_deg = min(14.0, step_deg * 0.22) if n > 1 else 0.0
+    span_each = max(8.0, step_deg - gap_deg)
     for idx, ch in enumerate(choices):
         _, _, col = _player_brand_info(ch)
         is_sel = (idx == cur_i)
-        start_deg = 90.0 - (idx * (360.0 / n)) - (gap_deg * 0.5)
-        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 245 if is_sel else 85), 4.4 if is_sel else 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        start_deg = 90.0 - (idx * step_deg) - (gap_deg * 0.5)
+        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 250 if is_sel else 95), 5.0 if is_sel else 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawArc(rect, int(start_deg * 16), -int(max(6.0, span_each) * 16))
-        if is_sel:
-            mid_rad = math.radians((idx + 0.5) * (360.0 / n) - 90.0)
-            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(255, 255, 255, 240))
-            p.drawEllipse(QPointF(bx + math.cos(mid_rad) * r_seg, by + math.sin(mid_rad) * r_seg), 3.0, 3.0)
-    nice, icon_name, _ = _player_brand_info(choices[cur_i])
+        p.drawArc(rect, int(start_deg * 16), -int(span_each * 16))
+        if n > 1:
+            notch_rad = math.radians(idx * step_deg - 90.0)
+            p.setPen(QPen(QColor(255, 255, 255, 130), 1.4))
+            p.drawLine(QPointF(bx + math.cos(notch_rad) * (rb + 1.5), by + math.sin(notch_rad) * (rb + 1.5)),
+                       QPointF(bx + math.cos(notch_rad) * (rb + 9.0), by + math.sin(notch_rad) * (rb + 9.0)))
+    # Drehbarer 3D-Knob auf der Bubble, der exakt auf das gewählte Ziel-Segment zeigt
+    ptr_rad = math.radians((cur_i + 0.5) * step_deg - 90.0)
+    nice, icon_name, active_col = _player_brand_info(choices[cur_i])
+    r_knob = rb * 0.64
+    kg = QRadialGradient(bx - r_knob * 0.25, by - r_knob * 0.25, r_knob * 1.4)
+    kg.setColorAt(0.0, QColor(58, 64, 82, 245))
+    kg.setColorAt(1.0, QColor(18, 21, 30, 250))
+    p.setPen(QPen(QColor(active_col.red(), active_col.green(), active_col.blue(), 220), 2.0))
+    p.setBrush(kg)
+    p.drawEllipse(QPointF(bx, by), r_knob, r_knob)
+    # Knob-Zeigerlinie + Leuchtpunkt zum aktiven Segment
+    p.setPen(QPen(QColor(255, 255, 255, 245), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawLine(QPointF(bx + math.cos(ptr_rad) * (r_knob * 0.28), by + math.sin(ptr_rad) * (r_knob * 0.28)),
+               QPointF(bx + math.cos(ptr_rad) * (r_knob * 0.92), by + math.sin(ptr_rad) * (r_knob * 0.92)))
+    p.setPen(Qt.PenStyle.NoPen); p.setBrush(active_col)
+    p.drawEllipse(QPointF(bx + math.cos(ptr_rad) * r_seg, by + math.sin(ptr_rad) * r_seg), 3.6, 3.6)
     ico = QIcon.fromTheme(icon_name)
     if not ico.isNull() and choices[cur_i]:
-        sz = int(rb * 0.62)
-        p.drawPixmap(int(bx - sz * 0.5), int(by - sz * 0.58), ico.pixmap(sz, sz))
-    p.setFont(QFont("Sans Serif", 7, QFont.Weight.Bold)); p.setPen(QColor(255, 255, 255, 230))
-    p.drawText(QRectF(bx - rb, by + rb * 0.14, rb * 2.0, 16), Qt.AlignmentFlag.AlignCenter, nice.upper()[:9])
+        sz = int(r_knob * 0.72)
+        p.drawPixmap(int(bx - sz * 0.5), int(by - sz * 0.5), ico.pixmap(sz, sz))
+    p.setFont(QFont("Sans Serif", 7, QFont.Weight.Bold)); p.setPen(QColor(255, 255, 255, 235))
+    p.drawText(QRectF(bx - rb, by + r_knob + 2.0, rb * 2.0, 15), Qt.AlignmentFlag.AlignCenter, f"{nice.upper()[:8]} ({cur_i+1}/{n})")
     p.restore()
 
 def _resolve_bubble_state(item):
@@ -578,6 +595,8 @@ class BubbleSandboxPreview(QWidget):
         bx, by, rb = dcx + math.cos(rad_b) * 182.0, dcy + math.sin(rad_b) * 182.0, (56.0 if is_od else 52.0)
         plg = bubble_plugins.get_plugin(self.item.get("plugin_id", "")) or bubble_plugins.get_plugin_for_action(act)
         st_deg_ccw = (90.0 - s_idx * 45.0) % 360.0
+        if self.item.get("plugin_id") == "media_target" or act in ("media_target_cycle", "media_target_next", "media_target_prev"):
+            _draw_media_target_ring(p, bx, by, rb, self.item)
         if bool(plg and getattr(plg, "gauge_kind", "")):
             arc_r = QRectF(dcx - 182, dcy - 182, 364, 364); p.setBrush(Qt.BrushStyle.NoBrush)
             if (plg and plg.gauge_kind == "pwr") or act in ("power_profile_cycle", "sys_power"):
@@ -1307,7 +1326,7 @@ class OrbitRingOverlay(QWidget):
                 if cname == "media_target":
                     nxt = _step_media_target(1 if up else -1)
                     nice, _, _ = _player_brand_info(nxt)
-                    self._gauge = ("mtarget", 100, f"🎯 {nice}")
+                    self._gauge = None
                     threading.Thread(target=lambda: haptic_mx4.play_haptic(0), daemon=True).start()
                     self.update(); return
                 if cname == "track_skip":
