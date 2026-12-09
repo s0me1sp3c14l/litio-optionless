@@ -499,6 +499,7 @@ class _BubbleStatePreview(QWidget):
 
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
+    cfg_disk_updated = pyqtSignal()
     def __init__(self):
         super().__init__(); ensure_daemon_running()
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window); self.setWindowTitle("LiTiO"); self.setWindowIcon(QIcon(os.path.join(APP_DIR, "litio-icon.svg"))); self.setFixedSize(1080, 734)
@@ -510,6 +511,7 @@ class LitioOptionlessWindow(QMainWindow):
             self._cfg_watcher = QFileSystemWatcher([PROFILES_FILE], self)
             def _on_cfg_disk_chg(_p):
                 self._reload_disk_config()
+                self.cfg_disk_updated.emit()
                 if os.path.exists(PROFILES_FILE) and _p not in self._cfg_watcher.files():
                     self._cfg_watcher.addPath(PROFILES_FILE)
             self._cfg_watcher.fileChanged.connect(_on_cfg_disk_chg)
@@ -1941,6 +1943,11 @@ class LitioOptionlessWindow(QMainWindow):
                 self.config["profiles"][pn].get("orbit_rings", {}).pop(slot_k, None)
                 self.config["profiles"][pn].pop("orbit_ring", None); _reload_prof(pn)
         op_cb.currentTextChanged.connect(_reload_prof); tpl_cb.currentIndexChanged.connect(_apply_tpl); rst_b.clicked.connect(_reset_glob)
+        def _on_disk_sync_ov():
+            if ov.isVisible():
+                _reload_prof(op_cb.currentText())
+        self.cfg_disk_updated.connect(_on_disk_sync_ov)
+        ov.destroyed.connect(lambda: self.cfg_disk_updated.disconnect(_on_disk_sync_ov) if self.receivers(self.cfg_disk_updated) > 0 else None)
         def _save():
             pn = op_cb.currentText()
             trg = self.config["profiles"][pn]
