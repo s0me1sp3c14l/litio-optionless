@@ -1864,8 +1864,7 @@ class LitioOptionlessWindow(QMainWindow):
                     _sync_slot_combos(); _pick(s_i); _edit_slot_idx(s_i); return
                 new_sl = bubble_plugins.to_orbit_slot(pid_sel)
                 if new_sl:
-                    keep_c = {k: slots[s_i][k] for k in ("fill_color", "hover_fill_color", "glow_color", "hover_glow_color") if slots[s_i].get(k)}
-            slots[s_i].clear(); slots[s_i].update(new_sl); slots[s_i].update(keep_c)
+        slots[s_i].clear(); slots[s_i].update(new_sl)
                     _pick(s_i); pad.refresh_gauge(); pad.update()
             cmb_s.currentIndexChanged.connect(_on_slot_plg_chg)
             cfg_b = QPushButton("⚙️"); cfg_b.setObjectName("SecondaryBtn"); cfg_b.setFixedSize(30, 30); cfg_b.setToolTip(tr("Slot & Bubble-Plugin konfigurieren"))
