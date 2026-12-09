@@ -961,6 +961,28 @@ class OrbitRingOverlay(QWidget):
             elif getattr(self, "_gauge", None) and ((self._gauge[0] == "pwr" and self._gauge[1] >= 100) or (self._gauge[0] == "vol" and self._gauge[1] > 100)):
                 self.update()
         _pt = QTimer(self); _pt.timeout.connect(lambda: _tick_anim() if self.isVisible() else None); _pt.start(25)
+        try:
+            from PyQt6.QtCore import QFileSystemWatcher
+            self._live_w = QFileSystemWatcher([PROFILES_FILE], self)
+            def _on_live_cfg_chg(_p):
+                if os.path.exists(PROFILES_FILE) and _p not in self._live_w.files():
+                    self._live_w.addPath(PROFILES_FILE)
+                try:
+                    cfg_n = json.load(open(PROFILES_FILE, encoding="utf-8"))
+                    sl_key = getattr(self, "_btn_slot", "") or ""
+                    sl_n, ca_n, st_n, *_ = get_active_orbit_slots(cfg_n, sl_key)
+                    if sl_n:
+                        self.slots[:] = sl_n
+                        self.center_act = ca_n
+                        self.show_labels = st_n.get("show_labels", self.show_labels)
+                        self.use_sys_color = st_n.get("sys_color", self.use_sys_color)
+                        self.custom_color = st_n.get("custom_color", self.custom_color)
+                        self.update()
+                except Exception:
+                    pass
+            self._live_w.fileChanged.connect(_on_live_cfg_chg)
+        except Exception:
+            pass
         if self.center_act:
             litio_daemon.execute_action(self.center_act, 3, True); self._c_held = True
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.X11BypassWindowManagerHint)

@@ -383,7 +383,9 @@ def open_bubble_dialog(parent, slot_item, on_save, slot_nr=None, all_slots=None)
             except Exception: pass
             scr_g = (QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()).availableGeometry()
             dlg.move(scr_g.center().x() - dlg.width() // 2, scr_g.center().y() - dlg.height() // 2)
+            dlg.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
             dlg.show(); dlg.raise_(); dlg.activateWindow()
+            QTimer.singleShot(250, lambda: (dlg.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, False), dlg.show()) if dlg.isVisible() else None)
         _sn.activated.connect(_on_raise)
     except Exception:
         pass
