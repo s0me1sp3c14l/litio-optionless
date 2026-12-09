@@ -993,6 +993,9 @@ class LitioOptionlessWindow(QMainWindow):
         devs.sort(key=lambda d: (order_idx.get(d["name"], 99), 0 if d.get("conn") not in ("Inaktiv", "Demo") else (1 if d.get("conn") == "Inaktiv" else 2), d.get("uid", "")))
         return devs
     def _save_cfg(self):
+        uid = self.config.get("active_device_uid")
+        if uid and "device_profiles" in self.config and uid in self.config["device_profiles"]:
+            self.config["device_profiles"][uid] = copy.deepcopy(self.config.get("profiles", {}))
         au = self.config.get("active_device_uid", "")
         if au and "device_profiles" in self.config:
             self.config["device_profiles"][au] = copy.deepcopy(self.config.get("profiles", {}))
@@ -1861,7 +1864,8 @@ class LitioOptionlessWindow(QMainWindow):
                     _sync_slot_combos(); _pick(s_i); _edit_slot_idx(s_i); return
                 new_sl = bubble_plugins.to_orbit_slot(pid_sel)
                 if new_sl:
-                    slots[s_i].clear(); slots[s_i].update(new_sl)
+                    keep_c = {k: slots[s_i][k] for k in ("fill_color", "hover_fill_color", "glow_color", "hover_glow_color") if slots[s_i].get(k)}
+            slots[s_i].clear(); slots[s_i].update(new_sl); slots[s_i].update(keep_c)
                     _pick(s_i); pad.refresh_gauge(); pad.update()
             cmb_s.currentIndexChanged.connect(_on_slot_plg_chg)
             cfg_b = QPushButton("⚙️"); cfg_b.setObjectName("SecondaryBtn"); cfg_b.setFixedSize(30, 30); cfg_b.setToolTip(tr("Slot & Bubble-Plugin konfigurieren"))
