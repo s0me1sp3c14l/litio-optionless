@@ -1732,7 +1732,14 @@ class LitioOptionlessWindow(QMainWindow):
     def open_orbit_overlay(self):
         import orbit_ring, copy
         from PyQt6.QtWidgets import QDialog
-        ov = QDialog(self); ov.setWindowTitle(f"{ACTION_LABELS.get(self.current_slot, self.current_slot)}: {tr('Orbit Konfiguration')}")
+        self._reload_disk_config()
+        old_ov = getattr(self, "_active_orbit_ov", None)
+        if old_ov is not None:
+            try: old_ov.close(); old_ov.deleteLater()
+            except Exception: pass
+        ov = QDialog(self); self._active_orbit_ov = ov
+        ov.setModal(False); ov.setWindowModality(Qt.WindowModality.NonModal)
+        ov.setWindowTitle(f"{ACTION_LABELS.get(self.current_slot, self.current_slot)}: {tr('Orbit Konfiguration')}")
         ov.setWindowFlags(Qt.WindowType.Window); ov.resize(1120, 760); ov.setMinimumSize(1040, 700); ov.setSizeGripEnabled(True)
         ov.setStyleSheet(STYLESHEET + " QDialog { background-color: #13101B; }")
         ov_vl = QVBoxLayout(ov); ov_vl.setContentsMargins(14, 14, 14, 14)
