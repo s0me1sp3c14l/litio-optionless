@@ -58,11 +58,23 @@ def send_combo(sc):
         browsers = ("firefox", "chromium", "chrome", "brave", "vivaldi", "opera", "edge")
         dedicated = ("rhythmbox", "spotify", "vlc", "mpv", "strawberry", "clementine", "audacious", "elisa", "lollypop", "amberol")
         pref = ""
-        try: pref = str(json.load(open(PROFILES_FILE, encoding="utf-8")).get("media_player", "")).lower()
+        try:
+            _c = json.load(open(PROFILES_FILE, encoding="utf-8"))
+            pref = str(_c.get("media_target_player") or _c.get("media_player") or "").lower()
         except Exception: pass
         target = next((p for p, _ in players if pref and pref in p.lower()), None)
         if not target:
             target = next((p for p, st in players if st == "playing" and not any(b in p.lower() for b in browsers)), None)
+        if cmd.startswith("position "):
+            chk_p = target or (players[0][0] if players else "")
+            try:
+                m_out = subprocess.check_output(["playerctl"] + (["-p", chk_p] if chk_p else []) + ["metadata", "--format", "{{mpris:length}}|{{xesam:url}}"], stderr=subprocess.DEVNULL, timeout=0.25).decode("utf-8", "ignore").strip()
+                m_len, m_url = (m_out.split("|", 1) + [""])[:2]
+                v_len = int(float(m_len)) if m_len.strip() else 0
+                if v_len <= 0 or v_len >= 8000000000000000 or any(k in m_url.lower() for k in ("twitch.tv/", "/live", ".m3u8", "https://youtube.com", "https://kick.com")):
+                    return
+            except Exception:
+                return
         if not target:
             target = next((p for p, st in players if st == "playing"), None)
         if not target:
@@ -176,6 +188,15 @@ _VOL_STATE = {"val": None, "ts": 0.0, "pending": 0, "busy": False, "osd": True}
 
 def _read_sys_volume():
     try:
+        if shutil.which("wpctl"):
+            out = subprocess.check_output(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], stderr=subprocess.DEVNULL, timeout=0.3, env=_user_audio_env()).decode()
+            for tok in out.split():
+                try:
+                    return max(0, min(_get_max_vol(), int(round(float(tok) * 100))))
+                except ValueError:
+                    pass
+    except Exception: pass
+    try:
         out = subprocess.check_output(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=0.3).decode()
         for tok in out.split():
             if tok.endswith("%") and tok[:-1].isdigit():
@@ -183,8 +204,20 @@ def _read_sys_volume():
     except Exception: pass
     return None
 
+def _user_audio_env():
+    env_w = dict(os.environ)
+    uid = 1000
+    try: uid = os.stat(PROFILES_FILE).st_uid
+    except Exception: pass
+    env_w["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
+    return env_w
+
 def _write_sys_volume(pct, show_osd):
-    subprocess.call(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env_w = _user_audio_env()
+    if shutil.which("wpctl"):
+        subprocess.call(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct / 100.0:.2f}", "-l", "1.5"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env_w)
+    else:
+        subprocess.call(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env_w)
     if show_osd:
         mx = _get_max_vol(); ov = min(100, round(pct * 100 / mx))
         subprocess.Popen(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.ShowOSD", f"{{'icon': <'audio-volume-high'>, 'level': <int32 {ov}>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -217,6 +250,7 @@ def execute_action(sc, step=3, pressed=True, show_osd=True, slot="", dev_name=""
     if sc == "smartshift_toggle" and pressed:
         haptic_mx4.queue_smartshift_cmd("toggle"); return
     if sc == "orbit_ring":
+
         pid_f, cmd_f, vis_f = os.path.join(_RT, "litio_orbit.pid"), os.path.join(_RT, "litio_orbit.cmd"), os.path.join(_RT, "litio_orbit.vis")
         alive = False
         if os.path.exists(pid_f):
@@ -394,7 +428,7 @@ class LitioDaemon:
         else:
             if pressed and sc not in HOLD_MAP:
                 now = time.monotonic()
-                if not slot.startswith("thumb_") and now - self.last_tap.get(slot, 0.0) < 0.35: return
+                if not slot.startswith("thumb_") and now - self.last_tap.get(slot, 0.0) < (0.48 if eff_sc == "orbit_ring" else 0.35): return
                 self.last_tap[slot] = now
             eff_sc = ("fine_vol_up" if sc == "XF86AudioRaiseVolume" else ("fine_vol_down" if sc == "XF86AudioLowerVolume" else sc)) if slot.startswith("thumb_") else sc
             execute_action(eff_sc, cfg.get("volume_step", 3), pressed, slot=slot, dev_name=dev_name, prof_name=self.last_prof or "Global (Standard)")
@@ -402,6 +436,8 @@ class LitioDaemon:
 def run():
     d = LitioDaemon(); haptic_mx4.start_mx4_bridge(lambda sl, pr: d.handle_slot(sl, pr, "MX Master 4")); hover_haptic.start_hover_bridge(d.get_profile); known = {}; hw_acc = 0; last_f_thumb = 0.0
     while True:
+        for p in list(known.keys()):
+            if not os.path.exists(p): known.pop(p, None)
         for p in evdev.list_devices():
             if p not in known:
                 try:
