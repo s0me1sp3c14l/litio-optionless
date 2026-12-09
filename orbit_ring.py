@@ -68,9 +68,23 @@ def _is_live_stream(player=None):
         return _LIVE_STREAM_CACHE[2]
     is_live = False
     try:
-        env = litio_daemon._desktop_env()
-        cmd = ["playerctl"] + (["-p", target] if target else []) + ["metadata", "--format", "{{mpris:length}}|{{xesam:url}}"]
-        out = litio_daemon.subprocess.check_output(cmd, env=env, stderr=litio_daemon.subprocess.DEVNULL, text=True, timeout=0.25).strip()
+        env = _audio_env() if "_audio_env" in globals() else os.environ.copy()
+        cmd = ["playerctl"] + (["-p", target] if target else ["-a"]) + ["metadata", "--format", "{{status}}|{{mpris:length}}|{{xesam:url}}"]
+        lines = litio_daemon.subprocess.check_output(cmd, env=env, stderr=litio_daemon.subprocess.DEVNULL, text=True, timeout=0.25).splitlines()
+        cand = next((ln for ln in lines if ln.lower().startswith("playing|")), lines[0] if lines else "")
+        parts = cand.split("|", 2)
+        raw_len = parts[1].strip() if len(parts) > 1 else ""
+        url = (parts[2].strip().lower() if len(parts) > 2 else "")
+        if not raw_len:
+            is_live = True
+        else:
+            val_len = int(float(raw_len))
+            if val_len <= 0 or val_len >= 8000000000000000:
+                is_live = True
+        if any(k in url for k in ("twitch.tv/", "/live", ".m3u8", "https://youtube.com", "https://kick.com")):
+            is_live = True
+    except Exception:
+        pass
         parts = out.split("|", 1)
         raw_len = parts[0].strip() if parts else ""
         url = (parts[1].strip().lower() if len(parts) > 1 else "")
