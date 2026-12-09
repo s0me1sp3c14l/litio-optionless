@@ -1,7 +1,7 @@
 import math
 import time
 import os, sys; APP_DIR = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, APP_DIR)
-import haptic_mx4
+import haptic_mx4, bubble_plugins
 #!/usr/bin/env python3
 import i18n
 from i18n import tr
@@ -19,55 +19,89 @@ from bolt_pair import run_bolt_pair
 from bolt_scan import get_bolt_names
 import threading
 
-_orig_cb_show = QComboBox.showPopup
+from PyQt6.QtWidgets import QListWidget, QListWidgetItem
+from PyQt6.QtCore import QPoint, QRect
+def _close_all_cb_pops():
+    app = QApplication.instance()
+    if not app: return
+    for p_old in list(getattr(app, "_litio_cb_pops", [])):
+        try: p_old.hide()
+        except Exception: pass
+
 def _nongrab_cb_show(self):
-    _orig_cb_show(self)
-    pop = self.view().window() if self.view() else None
-    if pop and pop is not self.window() and (pop.windowFlags() & Qt.WindowType.Popup):
-        g = pop.geometry()
-        pop.setWindowFlags((pop.windowFlags() & ~Qt.WindowType.Popup) | Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
-        pop.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        pop.setAttribute(Qt.WidgetAttribute.WA_X11DoNotAcceptFocus, True)
-        self.view().setMouseTracking(True)
-        self.view().setStyleSheet(
-            "QListView, QAbstractItemView { background-color: #16131E; border: 1px solid #6D28D9; outline: 0; padding: 4px; selection-background-color: #7E22CE; selection-color: #FFFFFF; } "
-            "QListView::item, QAbstractItemView::item { padding: 7px 10px; border-radius: 5px; color: #EDE8F5; border: 1px solid transparent; } "
-            "QListView::item:selected, QListView::item:selected:active, QListView::item:selected:!active, QAbstractItemView::item:selected, QAbstractItemView::item:selected:!active { background-color: #6B21A8; border: 1px solid #C084FC; color: #FFFFFF; font-weight: 700; } "
-            "QListView::item:hover, QAbstractItemView::item:hover { background-color: #9333EA; border: 1px solid #E9D5FF; color: #FFFFFF; font-weight: 700; }"
-        )
-        idx = self.view().model().index(self.currentIndex(), self.modelColumn(), self.rootModelIndex())
-        if idx.isValid():
-            self.view().setCurrentIndex(idx)
-            self.view().selectionModel().select(idx, self.view().selectionModel().SelectionFlag.ClearAndSelect)
-        pop.setGeometry(g); pop.show()
-        app = QApplication.instance()
-        if app and not getattr(self, "_ng_flt", None):
-            class _NgFlt(QObject):
-                def eventFilter(ef_self, obj, ev):
-                    if pop.isVisible() and ev.type() == ev.Type.MouseButtonPress:
-                        gp = ev.globalPosition().toPoint()
-                        if not pop.geometry().contains(gp) and not QRect(self.mapToGlobal(self.rect().topLeft()), self.size()).contains(gp):
-                            self.hidePopup()
+    _close_all_cb_pops()
+    old_p = getattr(self, "_custom_pop", None)
+    if old_p is not None:
+        try: old_p.hide(); old_p.deleteLater()
+        except Exception: pass
+    lw = QListWidget()
+    lw.setWindowFlags(Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+    lw.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+    lw.setMouseTracking(True)
+    lw.setIconSize(self.iconSize())
+    lw.setStyleSheet(
+        "QListWidget { background-color: #16131E; border: 1px solid #8B5CF6; border-radius: 8px; padding: 4px; outline: 0; } "
+        "QListWidget::item { padding: 6px 10px; border-radius: 5px; color: #EDE8F5; } "
+        "QListWidget::item:selected { background-color: #6B21A8; color: #FFFFFF; font-weight: 700; } "
+        "QListWidget::item:hover { background-color: #9333EA; color: #FFFFFF; font-weight: 700; }"
+    )
+    for idx in range(self.count()):
+        it = QListWidgetItem(self.itemIcon(idx), self.itemText(idx))
+        it.setData(Qt.ItemDataRole.UserRole, idx)
+        if not self.model().flags(self.model().index(idx, 0)) & Qt.ItemFlag.ItemIsEnabled:
+            it.setFlags(Qt.ItemFlag.NoItemFlags)
+            it.setForeground(QColor("#8E82A6"))
+        lw.addItem(it)
+    if 0 <= self.currentIndex() < lw.count():
+        lw.setCurrentRow(self.currentIndex())
+    pos = self.mapToGlobal(QPoint(0, self.height() + 2))
+    w_pop = max(self.width(), 240)
+    h_pop = min(380, max(44, lw.count() * 31 + 10))
+    scr = (QApplication.screenAt(pos) or QApplication.primaryScreen()).availableGeometry()
+    if pos.y() + h_pop > scr.bottom():
+        pos.setY(max(scr.top() + 6, self.mapToGlobal(QPoint(0, 0)).y() - h_pop - 2))
+    lw.setGeometry(min(pos.x(), scr.right() - w_pop - 6), pos.y(), w_pop, h_pop)
+    def _pick(item):
+        r = item.data(Qt.ItemDataRole.UserRole)
+        if r is not None: self.setCurrentIndex(int(r))
+        lw.hide()
+    lw.itemClicked.connect(_pick)
+    self._custom_pop = lw
+    lw.show(); lw.raise_()
+    app = QApplication.instance()
+    if app:
+        pops = getattr(app, "_litio_cb_pops", None)
+        if pops is None:
+            pops = []; app._litio_cb_pops = pops
+        if lw not in pops: pops.append(lw)
+        if not getattr(app, "_litio_cb_global_flt", None):
+            class _GlobalCbFlt(QObject):
+                def eventFilter(ef_s, obj, ev):
+                    et = ev.type()
+                    if et in (ev.Type.MouseButtonPress, ev.Type.NonClientAreaMouseButtonPress):
+                        gp = ev.globalPosition().toPoint() if hasattr(ev, "globalPosition") else QCursor.pos()
+                        for p_cur in list(getattr(app, "_litio_cb_pops", [])):
+                            try:
+                                if p_cur.isVisible() and not p_cur.geometry().contains(gp):
+                                    p_cur.hide()
+                            except RuntimeError:
+                                pass
+                    elif et == ev.Type.KeyPress and getattr(ev, "key", lambda: 0)() == Qt.Key.Key_Escape:
+                        for p_cur in list(getattr(app, "_litio_cb_pops", [])):
+                            try:
+                                if p_cur.isVisible():
+                                    p_cur.hide(); return True
+                            except RuntimeError:
+                                pass
                     return False
-            self._ng_flt = _NgFlt(pop); app.installEventFilter(self._ng_flt)
+            app._litio_cb_global_flt = _GlobalCbFlt(app)
+            app.installEventFilter(app._litio_cb_global_flt)
 QComboBox.showPopup = _nongrab_cb_show
 
-_orig_menu_exec = QMenu.exec
-def _nongrab_menu_exec(self, *args, **kwargs):
-    if not self.parent():
-        return _orig_menu_exec(self, *args, **kwargs)
-    pos = args[0] if args else QCursor.pos()
-    chosen = [None]
+def _nongrab_menu_exec(self, pos=None, action=None):
+    if pos is None: pos = QCursor.pos()
     loop = QEventLoop(self)
-    self.setWindowFlags((self.windowFlags() & ~Qt.WindowType.Popup) | Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-    self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-    self.setAttribute(Qt.WidgetAttribute.WA_X11DoNotAcceptFocus, True)
-    self.setStyleSheet(
-        "QMenu { background-color: #16131E; border: 1px solid #6D28D9; border-radius: 8px; padding: 5px; color: #EDE8F5; } "
-        "QMenu::item { padding: 7px 14px; border-radius: 5px; color: #EDE8F5; } "
-        "QMenu::item:selected, QMenu::item:hover { background-color: #9333EA; color: #FFFFFF; font-weight: 700; } "
-        "QMenu::separator { height: 1px; background: #2E293D; margin: 4px 8px; }"
-    )
+    chosen = [None]
     def _on_trig(act):
         chosen[0] = act
         self.hide()
@@ -110,7 +144,7 @@ DEVICES_FILE = os.path.join(APP_DIR, "devices.json")
 ANCHORS_FILE = os.path.join(APP_DIR, "callout_anchors.json")
 MODEL_ORDER = ["MX Master", "MX Master 2S", "MX Master 3", "MX Master 3S", "MX Master 4"]
 ACTION_LABELS = {"gesture_click": tr("Daumen-Gestentaste"), "back": tr("Zurück-Taste"), "forward": tr("Vorwärts-Taste"), "thumb_up": tr("Daumenrad Hoch"), "thumb_down": tr("Daumenrad Runter"), "middle_click": tr("Scrollrad-Klick"), "mode_shift": tr("Modus-Taste"), "haptic_panel": tr("Haptik-Panel")}
-PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln"), "ctrl+alt+left"), (tr("Desktop rechts wechseln"), "ctrl+alt+right"), (tr("Helligkeit hoch"), "XF86MonBrightnessUp"), (tr("Helligkeit runter"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Media (Play/Pause & Spulen)"), "sys_media"), (tr("Track Vor/Zurück (Rast-Rad)"), "sys_track_skip"), (tr("Orbit anheften (Pin & Verschieben)"), "orbit_pin"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
+PRESET_SHORTCUTS = [(tr("Benutzerdefiniert..."), ""), (tr("Gestentaste (4 Maus-Richtungen)"), "gesture_mode"), (tr("Orbit-Ring (Radial-Menü)"), "orbit_ring"), (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"), (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"), (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"), (tr("Lautstärke Hoch (▲)"), "XF86AudioRaiseVolume"), (tr("Lautstärke Runter (▼)"), "XF86AudioLowerVolume"), (tr("Ton Stumm"), "XF86AudioMute"), ("Play / Pause", "XF86AudioPlay"), (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"), (tr("Nächster Track (Media Next)"), "XF86AudioNext"), (tr("Zurück (Browser / System) (◀)"), "alt+Left"), (tr("Vorwärts (Browser / System) (▶)"), "alt+Right"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"), (tr("Desktop links wechseln (◀)"), "ctrl+alt+left"), (tr("Desktop rechts wechseln (▶)"), "ctrl+alt+right"), (tr("Helligkeit hoch (▲)"), "XF86MonBrightnessUp"), (tr("Helligkeit runter (▼)"), "XF86MonBrightnessDown"), (tr("Kopieren (Strg+C)"), "ctrl+c"), (tr("Einfügen (Strg+V)"), "ctrl+v"), (tr("Ausschneiden (Strg+X)"), "ctrl+x"), (tr("Rückgängig (Strg+Z)"), "ctrl+z"), (tr("Fenster maximieren"), "alt+F10"), (tr("Fenster minimieren"), "window_minimize"), (tr("Super / Startmenü"), "Super_L"), (tr("Computer sperren"), "system_lock"), (tr("Computer Standby"), "system_suspend"), (tr("Mikrofon"), "mic_mute"), (tr("Energieprofil umschalten (Rad)"), "power_profile_cycle"), (tr("System-Updates öffnen"), "sys_updates"), (tr("Bildschirmeinstellungen (Rad)"), "sys_display"), (tr("Netzwerkeinstellungen"), "sys_network"), (tr("Bluetooth-Einstellungen"), "sys_bluetooth"), (tr("Sound-Panel öffnen"), "sys_sound"), (tr("Media (Play/Pause & Spulen)"), "sys_media"), (tr("Track Vor/Zurück (Rast-Rad)"), "sys_track_skip"), (tr("Orbit anheften (Pin & Verschieben)"), "orbit_pin"), (tr("Energieoptionen öffnen"), "sys_power"), (tr("System"), "sys_settings"), (tr("Terminal öffnen"), "sys_terminal"), (tr("Global übernehmen (Standard)"), ""), (tr("Deaktiviert / Natives Verhalten"), "none")]
 BUBBLE_SPECIAL_LABELS = {
     "sys_sound": tr("Audio"),
     "sys_media": tr("Media (Play/Pause & Spulen)"),
@@ -357,19 +391,19 @@ SLOT_SHORTCUTS = (
     (tr("Mausrad-Modus (Freilauf / Raster)"), "smartshift_toggle"),
     (tr("Horizontal Scrollen Links (◀)"), "hscroll_left"),
     (tr("Horizontal Scrollen Rechts (▶)"), "hscroll_right"),
-    (tr("Lautstärke Hoch"), "XF86AudioRaiseVolume"),
-    (tr("Lautstärke Runter"), "XF86AudioLowerVolume"),
+    (tr("Lautstärke Hoch (▲)"), "XF86AudioRaiseVolume"),
+    (tr("Lautstärke Runter (▼)"), "XF86AudioLowerVolume"),
     (tr("Ton Stumm"), "XF86AudioMute"),
     ("Play / Pause", "XF86AudioPlay"),
     (tr("Vorheriger Track (Media Prev)"), "XF86AudioPrev"),
     (tr("Nächster Track (Media Next)"), "XF86AudioNext"),
     (tr("Mikrofon Stumm"), "mic_mute"),
-    (tr("Helligkeit hoch"), "XF86MonBrightnessUp"),
-    (tr("Helligkeit runter"), "XF86MonBrightnessDown"),
+    (tr("Helligkeit hoch (▲)"), "XF86MonBrightnessUp"),
+    (tr("Helligkeit runter (▼)"), "XF86MonBrightnessDown"),
     (tr("Energieprofil umschalten"), "power_profile_cycle"),
-    (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"),
-    (tr("Desktop links wechseln"), "ctrl+alt+left"),
-    (tr("Desktop rechts wechseln"), "ctrl+alt+right"),
+    (tr("Zurück (Browser / System) (◀)"), "alt+Left"), (tr("Vorwärts (Browser / System) (▶)"), "alt+Right"), (tr("Fenster wechseln (Alt+Tab)"), "alt+tab"),
+    (tr("Desktop links wechseln (◀)"), "ctrl+alt+left"),
+    (tr("Desktop rechts wechseln (▶)"), "ctrl+alt+right"),
     (tr("Fenster maximieren"), "alt+F10"),
     (tr("Fenster minimieren"), "window_minimize"),
     (tr("Super / Startmenü"), "Super_L"),
@@ -410,11 +444,11 @@ def _populate_action_combo(cb, items, is_bubble=False):
         (tr("── Audio & Medien ──"), ("XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext")),
         (tr("── System & Einstellungen ──"), ("sys_updates", "sys_network", "sys_bluetooth", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
     ) if is_bubble else (
-        (tr("── Allgemein & Spezial ──"), ("gesture_mode", "orbit_ring", "smartshift_toggle", "hscroll_left", "hscroll_right", "none")),
+        (tr("── Allgemein & Spezial ──"), ("gesture_mode", "orbit_ring", "smartshift_toggle", "none")),
         (tr("── Audio & Medien ──"), ("XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioPlay", "XF86AudioPrev", "XF86AudioNext", "mic_mute")),
         (tr("── System & Einstellungen ──"), ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "power_profile_cycle", "sys_updates", "sys_display", "sys_network", "sys_bluetooth", "sys_sound", "sys_power", "sys_settings", "sys_terminal", "system_lock", "system_suspend")),
     )) + (
-        (tr("── Fenster & Desktop ──"), ("ctrl+alt+left", "ctrl+alt+right", "alt+tab", "alt+F10", "window_minimize", "Super_L")),
+        (tr("── Fenster & Desktop ──"), ("alt+Left", "alt+Right", "hscroll_left", "hscroll_right", "ctrl+alt+left", "ctrl+alt+right", "alt+tab", "alt+F10", "window_minimize", "Super_L")),
         (tr("── Bearbeiten ──"), ("ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z")),
     )
     used = set()
@@ -431,10 +465,37 @@ def _populate_action_combo(cb, items, is_bubble=False):
 
 def ensure_daemon_running():
     try:
-        out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], default=True).strip()
+        out = subprocess.check_output(["pgrep", "-f", "litio_daemon.py"], stderr=subprocess.DEVNULL).strip()
         if out: return
     except Exception: pass
     subprocess.Popen(["setsid", sys.executable, "-u", os.path.join(APP_DIR, "litio_daemon.py")], stdout=open((lambda d: (os.makedirs(d, mode=0o700, exist_ok=True), os.path.join(d, "litio.log"))[1])(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), f"litio-{os.getuid()}")), "a"), stderr=subprocess.STDOUT)
+
+class _BubbleStatePreview(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(94, 94)
+        self._slot = {}
+
+    def set_slot(self, slot_dict):
+        self._slot = dict(slot_dict or {})
+        self.update()
+
+    def paintEvent(self, ev):
+        import orbit_ring
+        p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cx, cy, rb = 47.0, 47.0, 34.0
+        ico, scol, bdg = orbit_ring._resolve_bubble_state(self._slot)
+        glow = scol or QColor(self._slot.get("glow_color") or "#A855F7")
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(glow.red(), glow.green(), glow.blue(), 65), 8.0)); p.drawEllipse(QPointF(cx, cy), rb, rb)
+        p.setPen(QPen(glow, 2.2)); p.setBrush(QColor("#221C30")); p.drawEllipse(QPointF(cx, cy), rb, rb)
+        if scol:
+            p.setPen(QPen(scol, 2.2)); p.drawEllipse(QPointF(cx, cy), rb - 4.0, rb - 4.0)
+        if self._slot.get("visual_style") == "waveform":
+            orbit_ring._draw_audio_waveform(p, cx, cy, rb, self._slot)
+        orbit_ring.draw_orbit_icon(p, QRectF(cx - rb, cy - rb, rb * 2, rb * 2), ico or self._slot.get("icon", "vec:star"), scol or QColor("#FFFFFF"), 18)
+        orbit_ring._draw_bubble_badge(p, cx, cy, rb, bdg)
+        p.end()
 
 class LitioOptionlessWindow(QMainWindow):
     bolt_msg = pyqtSignal(str)
@@ -444,6 +505,16 @@ class LitioOptionlessWindow(QMainWindow):
         self.devices = json.load(open(DEVICES_FILE, encoding="utf-8")) if os.path.exists(DEVICES_FILE) else {"MX Master 3S": {"logid_name": "MX Master 3S", "cids": {"gesture": "0xc3", "back": "0x53", "forward": "0x56", "middle": "0x52", "mode_shift": "0xd7"}}}
         os.makedirs(CONFIG_DIR, exist_ok=True); ensure_config()
         self.config = json.load(open(PROFILES_FILE, encoding="utf-8")) if os.path.exists(PROFILES_FILE) else {"language": "de", "profiles": {"Global (Standard)": {"buttons": {}}}}
+        try:
+            from PyQt6.QtCore import QFileSystemWatcher
+            self._cfg_watcher = QFileSystemWatcher([PROFILES_FILE], self)
+            def _on_cfg_disk_chg(_p):
+                self._reload_disk_config()
+                if os.path.exists(PROFILES_FILE) and _p not in self._cfg_watcher.files():
+                    self._cfg_watcher.addPath(PROFILES_FILE)
+            self._cfg_watcher.fileChanged.connect(_on_cfg_disk_chg)
+        except Exception:
+            pass
         self.connected = query_connected_mice(self.devices); self.active_dev = next(iter(self.connected), {"name": "MX Master", "conn": tr("Keine"), "battery": 0}); self.current_profile, self.current_slot = "Global (Standard)", "gesture_click"
         if subprocess.run(["pgrep", "-f", "[l]ogimx_daemon.py"], stdout=subprocess.DEVNULL).returncode != 0:
             QTimer.singleShot(450, ensure_daemon_running)
@@ -465,6 +536,18 @@ class LitioOptionlessWindow(QMainWindow):
         self.root_stack = QStackedWidget(); sh_vl.addWidget(self.root_stack, 1); self.setCentralWidget(shell)
         self.root_stack.addWidget(self.build_picker_screen()); self.root_stack.addWidget(self.build_config_screen()); self.setup_tray()
         self.open_device(next(iter(self.connected))) if len(self.connected) == 1 else self.root_stack.setCurrentIndex(0)
+    def _reload_disk_config(self):
+        try:
+            if os.path.exists(PROFILES_FILE):
+                disk = json.load(open(PROFILES_FILE, encoding="utf-8"))
+                uid = disk.get("active_device_uid") or self.config.get("active_device_uid", "")
+                if uid and uid in disk.get("device_profiles", {}):
+                    disk["profiles"] = disk["device_profiles"][uid]
+                self.config.clear()
+                self.config.update(disk)
+        except Exception:
+            pass
+
     def _make_lang_box(self):
         cb = QComboBox(); cb.setToolTip("Sprache / Language / Idioma / Langue / Lingvo")
         for lc, ln in i18n.LANGUAGES: cb.addItem(ln, lc)
@@ -510,7 +593,7 @@ class LitioOptionlessWindow(QMainWindow):
             if ovs:
                 top_ov = ovs[-1]
                 if hasattr(top_ov, "_on_esc"): top_ov._on_esc()
-                else: top_ov.deleteLater()
+                else: top_ov.accept()
                 return
 
     def _mk_live_canvas(self, m_name, bt_mac="", parent=None, bolt_slot=0):
@@ -799,7 +882,7 @@ class LitioOptionlessWindow(QMainWindow):
             def _unp():
                 if self._ask_confirm(tr("Bluetooth entkoppeln"), tr("Bluetooth-Kopplung für „{m}“ ({mac}) wirklich entfernen?").format(m=dev["name"], mac=mac)):
                     if hasattr(haptic_mx4, "unpair_bluetooth_mac"): haptic_mx4.unpair_bluetooth_mac(mac)
-                    ov.deleteLater(); self._poll_devices()
+                    ov.accept(); self._poll_devices()
             ub.clicked.connect(_unp); hrow.addWidget(ub)
         vl.addLayout(hrow)
         bt_raw = ""
@@ -881,7 +964,7 @@ class LitioOptionlessWindow(QMainWindow):
             st_lbl.setText(m)
             if m.startswith("✅"):
                 bolt_b.setEnabled(False); self._poll_devices()
-                QTimer.singleShot(900, lambda: ov.deleteLater() if ov.isVisible() else None)
+                QTimer.singleShot(900, lambda: ov.accept() if ov.isVisible() else None)
             elif m.startswith("⚠"):
                 bolt_b.setEnabled(True); bolt_b.setText(tr("Mit Logi Bolt koppeln"))
         self.bolt_msg.connect(_on_bmsg); ov.destroyed.connect(lambda: self.bolt_msg.disconnect(_on_bmsg))
@@ -925,7 +1008,7 @@ class LitioOptionlessWindow(QMainWindow):
         row = QHBoxLayout(); row.addStretch()
         bn = QPushButton(tr("Nein")); bn.setObjectName("SecondaryBtn"); bn.clicked.connect(lambda: (res.update(ok=False), loop.quit())); row.addWidget(bn)
         by = QPushButton(tr("Ja")); by.setObjectName("AccentBtn"); by.clicked.connect(lambda: (res.update(ok=True), loop.quit())); row.addWidget(by)
-        vl.addLayout(row); ov.show(); ov.raise_(); loop.exec(); ov.deleteLater()
+        vl.addLayout(row); ov.show(); ov.raise_(); loop.exec(); ov.accept()
         return res["ok"]
     def _ask_text(self, title, text, default=""):
         loop = QEventLoop(self); res = {"ok": False, "val": default}
@@ -939,7 +1022,7 @@ class LitioOptionlessWindow(QMainWindow):
         row = QHBoxLayout(); row.addStretch()
         bn = QPushButton(tr("Abbrechen")); bn.setObjectName("SecondaryBtn"); bn.clicked.connect(loop.quit); row.addWidget(bn)
         by = QPushButton(tr("OK")); by.setObjectName("AccentBtn"); by.clicked.connect(lambda: (res.update(ok=True, val=ed.text()), loop.quit())); row.addWidget(by)
-        vl.addLayout(row); ov.show(); ov.raise_(); ed.setFocus(); loop.exec(); ov.deleteLater()
+        vl.addLayout(row); ov.show(); ov.raise_(); ed.setFocus(); loop.exec(); ov.accept()
         return res["val"], res["ok"]
     def _ask_item(self, title, text, items, idx=0):
         loop = QEventLoop(self); res = {"ok": False, "val": items[idx] if items else ""}
@@ -953,7 +1036,7 @@ class LitioOptionlessWindow(QMainWindow):
         row = QHBoxLayout(); row.addStretch()
         bn = QPushButton(tr("Abbrechen")); bn.setObjectName("SecondaryBtn"); bn.clicked.connect(loop.quit); row.addWidget(bn)
         by = QPushButton(tr("OK")); by.setObjectName("AccentBtn"); by.clicked.connect(lambda: (res.update(ok=True, val=cb.currentText()), loop.quit())); row.addWidget(by)
-        vl.addLayout(row); ov.show(); ov.raise_(); cb.setFocus(); loop.exec(); ov.deleteLater()
+        vl.addLayout(row); ov.show(); ov.raise_(); cb.setFocus(); loop.exec(); ov.accept()
         return res["val"], res["ok"]
     def _rename_device(self, dev):
         uid = dev.get("uid", dev["name"]); aliases = self.config.setdefault("device_aliases", {}); menu = QMenu(self)
@@ -1087,7 +1170,7 @@ class LitioOptionlessWindow(QMainWindow):
                     b_cpy = QPushButton(tr("📥 Übernehmen...")); b_cpy.setObjectName("SecondaryBtn"); b_cpy.clicked.connect(lambda: (choice.update(mode="cpy"), loop.quit())); row.addWidget(b_cpy)
                 b_emp = QPushButton(tr("🧹 Start from Scratch")); b_emp.setStyleSheet("padding: 8px 12px;"); b_emp.setObjectName("SecondaryBtn"); b_emp.clicked.connect(lambda: (choice.update(mode="emp"), loop.quit())); row.addWidget(b_emp)
                 b_can = QPushButton(tr("Abbrechen")); b_can.setObjectName("SecondaryBtn"); b_can.clicked.connect(loop.quit); row.addWidget(b_can)
-                vl.addLayout(row); ov.show(); ov.raise_(); loop.exec(); ov.deleteLater()
+                vl.addLayout(row); ov.show(); ov.raise_(); loop.exec(); ov.accept()
                 if not choice["mode"]: return False
                 if choice["mode"] == "cpy":
                     src_u, ok = self._ask_item(tr("Hardwareprofil übernehmen"), tr("Quell-Gerät wählen:"), existing, 0)
@@ -1170,21 +1253,481 @@ class LitioOptionlessWindow(QMainWindow):
             haptic_mx4.play_haptic(pat)
         import threading; threading.Thread(target=_send_h, daemon=True).start()
 
+    def _open_icon_studio(self, parent, plg, cfg, on_done):
+        import orbit_ring
+        from PyQt6.QtWidgets import QDialog, QGridLayout, QScrollArea
+        dlg = QDialog(parent or self); dlg.setWindowTitle(tr("🎨 Zustands-Icons & SVG-Studio"))
+        dlg.resize(920, 680); dlg.setMinimumSize(820, 580); dlg.setSizeGripEnabled(True)
+        dlg.setStyleSheet(STYLESHEET + " QDialog { background-color: #13101B; }")
+        vl = QVBoxLayout(dlg); vl.setContentsMargins(20, 16, 20, 16); vl.setSpacing(12)
+        hdr = QLabel(tr("🎨 Zustands-reaktive Icons & SVG-Studio")); hdr.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC;"); vl.addWidget(hdr)
+        states_map = dict(plg.states) if (plg and plg.states) else {"default": {"label": "Standard-Zustand", "icon": cfg.get("icon", "vec:star"), "color": cfg.get("glow_color", "#A855F7")}}
+        cfg.setdefault("state_icons", {})
+        cur_sid = [next(iter(states_map))]
+        st_row = QHBoxLayout(); st_row.setSpacing(10); st_btns = {}
+        def _refresh_cards():
+            for sid, (btn, sdef) in st_btns.items():
+                ico = cfg["state_icons"].get(sid) or (cfg.get("icon") if sid == "default" else sdef.get("icon", "vec:star"))
+                col = QColor(sdef.get("color") or cfg.get("glow_color") or "#A855F7")
+                pm = QPixmap(56, 56); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                qp.setPen(QPen(col, 2.2)); qp.setBrush(QColor("#221C30")); qp.drawEllipse(QPointF(28, 28), 24, 24)
+                orbit_ring.draw_orbit_icon(qp, QRectF(4, 4, 48, 48), ico, col, 24); qp.end()
+                btn.setIcon(QIcon(pm)); btn.setIconSize(QSize(56, 56))
+                act_s = (sid == cur_sid[0])
+                btn.setStyleSheet(f"QPushButton {{ background: {'#281E3D' if act_s else '#191526'}; border: 2px solid {'#A855F7' if act_s else '#2E293D'}; border-radius: 10px; padding: 8px 12px; color: #F3F0F8; font-weight: 700; text-align: left; }}")
+        for sid, sdef in states_map.items():
+            b = QPushButton(f"  {tr(sdef.get('label', sid))}"); b.setMinimumHeight(74)
+            b.clicked.connect(lambda _, s=sid: (cur_sid.__setitem__(0, s), _refresh_cards()))
+            st_btns[sid] = (b, sdef); st_row.addWidget(b, 1)
+        vl.addLayout(st_row); _refresh_cards()
+        bar = QHBoxLayout()
+        srch = QLineEdit(); srch.setPlaceholderText(tr("Icons durchsuchen (z. B. play, pause, waveform, audio, camera, terminal...)")); bar.addWidget(srch, 1)
+        def _assign(code):
+            sid = cur_sid[0]
+            cfg["state_icons"][sid] = code
+            if sid in ("default", next(iter(states_map))): cfg["icon"] = code
+            _refresh_cards()
+            if callable(on_done): on_done()
+        none_b = QPushButton(tr("🚫 Kein Icon (nur Visualisierung)")); none_b.setObjectName("SecondaryBtn"); none_b.clicked.connect(lambda: _assign("none")); bar.addWidget(none_b)
+        rel_b = QPushButton("🔄 " + tr("SVGs neu laden")); rel_b.setObjectName("SecondaryBtn"); bar.addWidget(rel_b)
+        vl.addLayout(bar)
+        scr = QScrollArea(); scr.setWidgetResizable(True); scr.setFrameShape(QFrame.Shape.NoFrame); scr.setStyleSheet("background: #120F1A; border: 1px solid #2E293D; border-radius: 10px;")
+        host = QWidget(); grid = QGridLayout(host); grid.setContentsMargins(12, 12, 12, 12); grid.setSpacing(10); scr.setWidget(host); vl.addWidget(scr, 1)
+        def _fill():
+            while grid.count():
+                w = grid.takeAt(0).widget()
+                if w: w.deleteLater()
+            q = srch.text().strip().lower(); ci, ri = 0, 0
+            for code, lbl in orbit_ring.list_all_icons():
+                if q and q not in f"{code} {lbl}".lower(): continue
+                pm = QPixmap(40, 40); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 40, 40), code, QColor("#E9D5FF"), 28); qp.end()
+                b = QPushButton(QIcon(pm), f"  {tr(lbl)}"); b.setIconSize(QSize(38, 38)); b.setMinimumHeight(56)
+                b.setStyleSheet("QPushButton { background: #1C1729; border: 1px solid #2E293D; border-radius: 8px; padding: 6px 10px; color: #EDE8F5; text-align: left; font-size: 12px; } QPushButton:hover { border-color: #A855F7; background: #2B2140; }")
+                b.clicked.connect(lambda _, c=code: _assign(c))
+                grid.addWidget(b, ri, ci)
+                ci += 1
+                if ci >= 3: ci = 0; ri += 1
+        srch.textChanged.connect(lambda _: _fill()); rel_b.clicked.connect(_fill); _fill()
+        p_box = QFrame(); p_box.setStyleSheet("background: #191526; border: 1px solid #2E293D; border-radius: 8px;")
+        pl = QHBoxLayout(p_box); pl.setContentsMargins(12, 8, 12, 8)
+        p_txt = "Erstelle ein minimalistisches, modernes UI-Icon als reines SVG: viewBox=\"0 0 24 24\", fill=\"none\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\", zentriert mit 3px Innenabstand, ohne Text oder Hintergrund. Speichere es unter ~/.config/litio-optionless/icons/mein_icon.svg"
+        pl_lbl = QLabel(tr("✨ Eigenes SVG per KI generieren → Speichern in ~/.config/litio-optionless/icons/")); pl_lbl.setStyleSheet("font-size: 11px; color: #CBD5E1; border: none;"); pl.addWidget(pl_lbl, 1)
+        cp_b = QPushButton("📋 " + tr("KI-SVG-Prompt kopieren")); cp_b.setObjectName("SecondaryBtn")
+        cp_b.clicked.connect(lambda: (QApplication.clipboard().setText(p_txt), cp_b.setText("✓ " + tr("Prompt kopiert!"))))
+        pl.addWidget(cp_b); vl.addWidget(p_box)
+        br = QHBoxLayout(); br.addStretch()
+        ok = QPushButton(tr("✓ Icons übernehmen")); ok.setObjectName("AccentBtn"); ok.clicked.connect(dlg.accept); br.addWidget(ok); vl.addLayout(br)
+        dlg.exec()
+
+    def _render_plugin_schema(self, layout, schema, cfg, on_change=None):
+        import orbit_ring
+        from PyQt6.QtWidgets import QSpinBox, QColorDialog
+        for fld in schema:
+            fk, ft = fld.get("key"), fld.get("type", "bool")
+            if not fk: continue
+            flbl = tr(fld.get("label", fk)); cur = cfg.get(fk, fld.get("default"))
+            if ft == "bool":
+                cb = QCheckBox(flbl); cb.setChecked(bool(cur))
+                cb.toggled.connect(lambda v, k=fk: (cfg.update({k: bool(v)}), on_change() if on_change else None))
+                layout.addWidget(cb)
+            elif ft in ("int", "slider"):
+                rw = QHBoxLayout(); rw.addWidget(QLabel(flbl))
+                sp = QSpinBox(); sp.setRange(int(fld.get("min", 0)), int(fld.get("max", 999))); sp.setValue(int(cur or 0))
+                sp.valueChanged.connect(lambda v, k=fk: (cfg.update({k: int(v)}), on_change() if on_change else None))
+                rw.addWidget(sp); layout.addLayout(rw)
+            elif ft == "select":
+                rw = QHBoxLayout(); rw.addWidget(QLabel(flbl))
+                cmb = QComboBox()
+                for opt in fld.get("options", []):
+                    val = opt.get("value") if isinstance(opt, dict) else opt
+                    lbl = tr(opt.get("label", str(val))) if isinstance(opt, dict) else tr(str(opt))
+                    cmb.addItem(lbl, val)
+                if cmb.findData(cur) >= 0: cmb.setCurrentIndex(cmb.findData(cur))
+                cmb.currentIndexChanged.connect(lambda i, c=cmb, k=fk: (cfg.update({k: c.itemData(i)}), on_change() if on_change else None))
+                rw.addWidget(cmb, 1); layout.addLayout(rw)
+            elif ft == "color":
+                rw = QHBoxLayout(); rw.setSpacing(8)
+                sw = QPushButton(); sw.setFixedSize(30, 26); sw.setCursor(Qt.CursorShape.PointingHandCursor)
+                ed = QLineEdit(str(cur or "")); ed.setFixedWidth(96)
+                def _upd_sw(hx, btn=sw):
+                    c = QColor(hx) if QColor(hx).isValid() else QColor("#A855F7")
+                    btn.setStyleSheet(f"background-color: {c.name()}; border: 1px solid #EDE8F5; border-radius: 6px;")
+                _upd_sw(str(cur or ""))
+                def _pick_c(*_args, k=fk, e=ed, b=sw):
+                    ic = orbit_ring._parse_hex_rgba(e.text()) or QColor("#A855F7"); box = []
+                    gc = f"import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);cp=Gtk.CssProvider();cp.load_from_data(b'window,dialog{{background-color:#161221;color:#EDE8F5;}}headerbar{{background:#120E1A;color:#C084FC;border-bottom:1px solid #2D2640;}}entry{{background:#221C30;color:#FFFFFF;border:1px solid #3A334F;border-radius:8px;padding:6px;}}button{{background:#252133;color:#E8E3F2;border:1px solid #3A334F;border-radius:8px;padding:7px 14px;font-weight:600;}}button:hover{{background:#322C45;}}button.suggested-action{{background:#9333EA;color:#FFFFFF;border:none;font-weight:700;}}button.suggested-action:hover{{background:#A855F7;}}');Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),cp,800);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);dlg.set_property('show-editor',True);c=Gdk.RGBA({ic.red()/255.0:.6f},{ic.green()/255.0:.6f},{ic.blue()/255.0:.6f},{ic.alpha()/255.0:.6f});dlg.set_rgba(c);dlg.show_all();dlg.set_rgba(c);dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{{int(round(rc.red*255)):02X}}{{int(round(rc.green*255)):02X}}{{int(round(rc.blue*255)):02X}}{{int(round(rc.alpha*255)):02X}}' if res==Gtk.ResponseType.OK else '')"
+                    def _wrk():
+                        r = subprocess.run([sys.executable if __import__("importlib.util").util.find_spec("gi") else "/usr/bin/python3", "-c", gc], capture_output=True, text=True)
+                        box.append(r.stdout.strip())
+                    t = threading.Thread(target=_wrk, daemon=True); t.start()
+                    def _poll():
+                        if t.is_alive(): QTimer.singleShot(80, _poll); return
+                        if box and box[0]:
+                            hx = box[0]; e.setText(hx); cfg[k] = hx; _upd_sw(hx, b)
+                            if on_change: on_change()
+                    QTimer.singleShot(80, _poll)
+                sw.clicked.connect(_pick_c)
+                ed.textChanged.connect(lambda v, k=fk, b=sw: (cfg.update({k: v.strip()}), _upd_sw(v.strip(), b), on_change() if on_change else None))
+                rw.addWidget(QLabel(flbl), 1); rw.addWidget(ed); rw.addWidget(sw); layout.addLayout(rw)
+            elif ft == "icon":
+                rw = QHBoxLayout(); rw.addWidget(QLabel(flbl))
+                ib = QPushButton(f" {cur or 'vec:star'}"); ib.setObjectName("SecondaryBtn")
+                def _set_ib(code, btn=ib):
+                    pm = QPixmap(20, 20); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 20, 20), code, QColor("#E9D5FF"), 15); qp.end()
+                    btn.setIcon(QIcon(pm)); btn.setText(f" {code}")
+                _set_ib(str(cur or "vec:star"))
+                ib.clicked.connect(lambda _, k=fk, b=ib: self._open_icon_picker(self, cfg.get(k, "vec:star"), lambda c: (cfg.update({k: c}), _set_ib(c, b), on_change() if on_change else None)))
+                rw.addWidget(ib, 1); layout.addLayout(rw)
+            else:
+                rw = QHBoxLayout(); rw.addWidget(QLabel(flbl))
+                ed = QLineEdit(str(cur or ""))
+                ed.textChanged.connect(lambda v, k=fk: (cfg.update({k: v}), on_change() if on_change else None))
+                rw.addWidget(ed, 1); layout.addLayout(rw)
+        return
+
+    def _open_bubble_browser(self, parent_ov, on_apply_plugin, initial_slot=None):
+        import orbit_ring
+        from PyQt6.QtWidgets import QListWidgetItem, QScrollArea, QDialog
+        bubble_plugins.reload_plugins()
+        dlg = QDialog(self); dlg.setWindowTitle(tr("🧩 Bubble-Plugin-Browser & Konfiguration"))
+        dlg.resize(1160, 720); dlg.setMinimumSize(920, 600); dlg.setSizeGripEnabled(True)
+        dlg.setStyleSheet(STYLESHEET + " QDialog { background-color: #13101B; }")
+        vl = QVBoxLayout(dlg); vl.setContentsMargins(20, 16, 20, 16); vl.setSpacing(12)
+        top = QHBoxLayout()
+        hdr = QLabel(tr("🧩 Bubble-Plugin-Browser & Konfiguration")); hdr.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC;"); top.addWidget(hdr)
+        srch = QLineEdit(); srch.setPlaceholderText(tr("Plugins durchsuchen...")); srch.setFixedWidth(250); top.addWidget(srch)
+        rel_b = QPushButton("🔄 " + tr("Neu laden")); rel_b.setObjectName("SecondaryBtn"); top.addWidget(rel_b)
+        vl.addLayout(top)
+        body = QHBoxLayout(); body.setSpacing(16)
+        left_pane = QVBoxLayout(); left_pane.setSpacing(8)
+        lst = QListWidget(); lst.setFixedWidth(275); left_pane.addWidget(lst, 1)
+        mgr_box = QFrame(); mgr_box.setFixedWidth(275); mgr_box.setStyleSheet("background-color: #161221; border: 1px solid #2E293D; border-radius: 10px;")
+        mgl = QVBoxLayout(mgr_box); mgl.setContentsMargins(10, 10, 10, 10); mgl.setSpacing(8)
+        new_b = QPushButton("➕ " + tr("Neue Bubble")); new_b.setObjectName("AccentBtn"); mgl.addWidget(new_b)
+        ic_row = QHBoxLayout(); ic_row.setSpacing(6)
+        sav_b = QPushButton("💾"); sav_b.setObjectName("SecondaryBtn"); sav_b.setToolTip(tr("Bubble-Profil speichern / überschreiben"))
+        dup_b = QPushButton("📋"); dup_b.setObjectName("SecondaryBtn"); dup_b.setToolTip(tr("Bubble-Profil duplizieren"))
+        del_b = QPushButton("🗑️"); del_b.setObjectName("SecondaryBtn"); del_b.setToolTip(tr("Eigenes Bubble-Profil löschen"))
+        exp_b = QPushButton("📤"); exp_b.setObjectName("SecondaryBtn"); exp_b.setToolTip(tr("Bubble-Profil exportieren (.json)"))
+        imp_b = QPushButton("📥"); imp_b.setObjectName("SecondaryBtn"); imp_b.setToolTip(tr("Bubble-Profil importieren (.json)"))
+        for b_i in (sav_b, dup_b, del_b, exp_b, imp_b):
+            b_i.setFixedHeight(32); ic_row.addWidget(b_i, 1)
+        mgl.addLayout(ic_row); left_pane.addWidget(mgr_box); body.addLayout(left_pane)
+        det = QFrame(); det.setStyleSheet("background-color: #120F1A; border: 1px solid #2E293D; border-radius: 12px;")
+        dl = QVBoxLayout(det); dl.setContentsMargins(18, 16, 18, 16); dl.setSpacing(10)
+        split = QHBoxLayout(); split.setSpacing(16); l_col = QVBoxLayout(); l_col.setSpacing(8)
+        t_row = QHBoxLayout(); t_row.setSpacing(8)
+        d_title = QLabel(""); d_title.setStyleSheet("font-size: 17px; font-weight: 700; color: #F3F0F8; border: none;"); t_row.addWidget(d_title, 1)
+        name_ed = QLineEdit(); name_ed.setPlaceholderText(tr("Freier Bubble-Name...")); name_ed.setFixedWidth(210)
+        name_ed.textChanged.connect(lambda v: (draft_cfg.update({"label": v}), d_title.setText(v or d_title.text()), _sync_prev() if plgs else None))
+        t_row.addWidget(name_ed); l_col.addLayout(t_row)
+        d_meta = QLabel(""); d_meta.setStyleSheet("font-size: 11px; color: #A855F7; font-weight: 600; border: none;"); l_col.addWidget(d_meta)
+        d_desc = QLabel(""); d_desc.setWordWrap(True); d_desc.setStyleSheet("font-size: 12px; color: #D8D1E8; border: none;"); l_col.addWidget(d_desc)
+        fn_box = QLabel(""); fn_box.setWordWrap(True); fn_box.setStyleSheet("font-size: 11px; color: #CBD5E1; background-color: #191526; border: 1px solid #2A243B; border-radius: 8px; padding: 8px;"); l_col.addWidget(fn_box)
+        cfg_hdr = QHBoxLayout()
+        clbl = QLabel(tr("⚙️ Konfiguration, Trigger & Farben")); clbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #E9D5FF; border: none;"); cfg_hdr.addWidget(clbl); cfg_hdr.addStretch()
+        rst_b = QPushButton(tr("Standardwerte")); rst_b.setObjectName("SecondaryBtn"); cfg_hdr.addWidget(rst_b); l_col.addLayout(cfg_hdr)
+        cfg_scroll = QScrollArea(); cfg_scroll.setWidgetResizable(True); cfg_scroll.setMinimumHeight(260); cfg_scroll.setFrameShape(QFrame.Shape.NoFrame); cfg_scroll.setStyleSheet("background: transparent; border: none;")
+        cfg_host = QWidget(); cfg_host.setStyleSheet("border: none; background: transparent;"); cfg_vl = QVBoxLayout(cfg_host); cfg_vl.setContentsMargins(2, 2, 8, 2); cfg_vl.setSpacing(8)
+        cfg_scroll.setWidget(cfg_host); l_col.addWidget(cfg_scroll, 1)
+        split.addLayout(l_col, 1)
+
+        r_col = QVBoxLayout(); r_col.setSpacing(8); prev = orbit_ring.BubbleSandboxPreview(); prev.setFixedWidth(290); r_col.addWidget(prev)
+        st_bar_w = QWidget(); st_bar_w.setFixedWidth(290); st_bar = QHBoxLayout(st_bar_w); st_bar.setContentsMargins(0, 0, 0, 0); st_bar.setSpacing(4); r_col.addWidget(st_bar_w)
+        st_cfg_w = QWidget(); st_cfg_w.setFixedWidth(290); st_cfg_w.setStyleSheet("border: none; background: transparent;")
+        st_cfg_vl = QVBoxLayout(st_cfg_w); st_cfg_vl.setContentsMargins(0, 4, 0, 0); st_cfg_vl.setSpacing(6); r_col.addWidget(st_cfg_w)
+        r_col.addStretch()
+        sb_h = QLabel(tr("Sandbox: Klicken, Doppelklick, Mittelklick & Scrollen.")); sb_h.setWordWrap(True); sb_h.setFixedWidth(290); sb_h.setStyleSheet("font-size: 11px; color: #94A3B8; border: none;"); r_col.addWidget(sb_h)
+        live_cb = QCheckBox(tr("⚡ Echte Befehle live ausführen")); live_cb.setToolTip(tr("Ohne Haken werden Aktionen abgefangen und als Pill angezeigt."))
+        live_cb.toggled.connect(lambda v: setattr(prev, "live_exec", bool(v))); r_col.addWidget(live_cb)
+        split.addLayout(r_col); dl.addLayout(split, 1)
+        body.addWidget(det, 1); vl.addLayout(body, 1)
+        plgs, draft_cfg = [], {}
+        def _clear_lay(lay):
+            while lay.count():
+                it = lay.takeAt(0)
+                if it.widget(): it.widget().deleteLater()
+                elif it.layout(): _clear_lay(it.layout())
+        def _sync_prev(p):
+            sl = bubble_plugins.to_orbit_slot(p.plugin_id, draft_cfg) or {}
+            for k_p in ("_preview_state", "_custom_icon_override"):
+                if k_p in draft_cfg: sl[k_p] = draft_cfg[k_p]
+            prev.set_slot(sl)
+        def _show_det(row):
+            _clear_lay(st_bar); _clear_lay(cfg_vl); draft_cfg.clear()
+            if row < 0 or row >= len(plgs): return
+            p = plgs[row]; draft_cfg.update(p.default_config())
+            name_ed.blockSignals(True); name_ed.setText(str(draft_cfg.get("label") or tr(p.name))); name_ed.blockSignals(False)
+            d_title.setText(tr(p.name)); d_meta.setText(f"ID: {p.plugin_id}  ·  v{p.version}  ·  {tr(p.category)}")
+            d_desc.setText(tr(p.description or p.tip or ""))
+            st_btns_map = {}
+            def _render_state_box(pl=p):
+                _clear_lay(st_cfg_vl)
+                cur_s = draft_cfg.get("_preview_state") or (next(iter(pl.states)) if pl.states else "normal")
+                if "overdrive" in st_btns_map:
+                    od_on = bool(draft_cfg.get("allow_overdrive", True))
+                    st_btns_map["overdrive"].setVisible(od_on)
+                    if not od_on and cur_s == "overdrive":
+                        cur_s = "normal"; draft_cfg["_preview_state"] = "normal"
+                for k_b, btn_b in st_btns_map.items():
+                    btn_b.setStyleSheet("border: 1px solid #A855F7; background: #2A1F42; font-weight: 700;" if k_b == cur_s else "")
+                st_fields = [f for f in pl.config_schema() if f.get("state") == cur_s]
+                if not st_fields and not pl.states:
+                    st_fields = [
+                        {"key": "glow_color", "type": "color", "label": "Sonder-Glow-Farbe", "default": pl.default_glow or "#A855F7"},
+                        {"key": "fill_color", "type": "color", "label": "Bubble-Füllfarbe", "default": "#221C30"},
+                    ]
+                if st_fields:
+                    self._render_plugin_schema(st_cfg_vl, st_fields, draft_cfg, lambda: (_render_state_box(pl), _sync_prev(pl)))
+            if p.states:
+                for sid, sdef in p.states.items():
+                    b = QPushButton(tr(sdef.get("label", sid))); b.setObjectName("SecondaryBtn")
+                    b.clicked.connect(lambda _, s=sid, pl=p: (draft_cfg.update({"_preview_state": s}), _render_state_box(pl), _sync_prev(pl)))
+                    st_bar.addWidget(b); st_btns_map[sid] = b
+                st_bar.addStretch()
+            fns = [f"• <b>{tr(fn.get('trigger', 'Aktion'))}:</b> {tr(fn.get('label', fn.get('id', '')))}" for fn in p.functions]
+            if not fns:
+                if p.primary_action: fns.append(f"• <b>Klick:</b> {tr(p.default_label or p.name)}")
+                if p.wheel_spec: fns.append("• <b>Scrollrad:</b> Stufenlose Steuerung")
+                if p.has_thumbwheel: fns.append("• <b>Daumenrad:</b> Sekundärachse")
+            fn_box.setText("<br>".join(fns))
+            ico_row = QHBoxLayout(); ico_row.setSpacing(8)
+            from PyQt6.QtCore import QSize
+            ico_cmb = QComboBox(); ico_cmb.setIconSize(QSize(34, 34)); ico_cmb.setMinimumHeight(44)
+            ico_cmb.setStyleSheet("QComboBox { padding: 4px 10px; font-size: 13px; } QComboBox QAbstractItemView { background: #191526; color: #F3F0F8; selection-background-color: #7C3AED; } QComboBox QAbstractItemView::item { min-height: 44px; padding: 4px 8px; }")
+            ico_cmb.addItem(tr("🚫 Kein Icon (nur Waveform / Visualisierung)"), "none")
+            for code, lbl in orbit_ring.list_all_icons():
+                pm = QPixmap(34, 34); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 34, 34), code, QColor("#E9D5FF"), 24); qp.end()
+                ico_cmb.addItem(QIcon(pm), f"  {tr(lbl)}", code)
+            if ico_cmb.findData(p.default_icon) >= 0: ico_cmb.setCurrentIndex(ico_cmb.findData(p.default_icon))
+            def _on_ico_cmb(ix, c=ico_cmb, pl=p):
+                val = c.itemData(ix); draft_cfg["icon"] = val; draft_cfg["_custom_icon_override"] = val
+                if isinstance(draft_cfg.get("state_icons"), dict):
+                    for k_s in list(draft_cfg["state_icons"]): draft_cfg["state_icons"][k_s] = val
+                _sync_prev(pl)
+            ico_cmb.currentIndexChanged.connect(_on_ico_cmb)
+            ico_row.addWidget(QLabel(tr("🖼️ Bubble-Icon:"))); ico_row.addWidget(ico_cmb, 1)
+            ico_btn = QPushButton("✨ " + tr("Zustands-Studio & KI-SVG…")); ico_btn.setObjectName("SecondaryBtn")
+            ico_btn.clicked.connect(lambda _, pl=p: self._open_icon_studio(dlg, pl, draft_cfg, lambda: _sync_prev(pl)))
+            ico_row.addWidget(ico_btn); cfg_vl.addLayout(ico_row)
+            if p.states:
+                st_ico_row = QHBoxLayout(); st_ico_row.setSpacing(6)
+                draft_cfg.setdefault("state_icons", {})
+                for sid, sdef in p.states.items():
+                    sc_box = QVBoxLayout(); sc_box.setSpacing(2)
+                    sl_lbl = QLabel(tr(sdef.get("label", sid))); sl_lbl.setStyleSheet("font-size: 10px; color: #A855F7; font-weight: 600;"); sc_box.addWidget(sl_lbl)
+                    sc_cmb = QComboBox(); sc_cmb.setIconSize(QSize(24, 24)); sc_cmb.setMinimumHeight(34)
+                    sc_cmb.setStyleSheet("QComboBox { padding: 2px 6px; font-size: 11px; } QComboBox QAbstractItemView { background: #191526; color: #F3F0F8; selection-background-color: #7C3AED; } QComboBox QAbstractItemView::item { min-height: 34px; }")
+                    sc_cmb.addItem(tr("Kein Icon"), "none")
+                    for code, lbl in orbit_ring.list_all_icons():
+                        pm = QPixmap(24, 24); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                        orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 24, 24), code, QColor("#E9D5FF"), 17); qp.end()
+                        sc_cmb.addItem(QIcon(pm), tr(lbl), code)
+                    def_si = draft_cfg["state_icons"].get(sid) or sdef.get("icon", "vec:star")
+                    if sc_cmb.findData(def_si) >= 0: sc_cmb.setCurrentIndex(sc_cmb.findData(def_si))
+                    def _on_si(ix, c=sc_cmb, s=sid, pl=p):
+                        draft_cfg.setdefault("state_icons", {})[s] = c.itemData(ix)
+                        draft_cfg["_preview_state"] = s
+                        _sync_prev(pl)
+                    sc_cmb.currentIndexChanged.connect(_on_si)
+                    sc_box.addWidget(sc_cmb); st_ico_row.addLayout(sc_box, 1)
+                cfg_vl.addLayout(st_ico_row)
+            extra_vis = [{"key": "visual_style", "type": "select", "label": "🌊 Bubble-Visualisierung", "options": [{"value": "default", "label": "Standard (Ring / Bögen)"}, {"value": "waveform", "label": "Audio-Waveform in der Bubble"}, {"value": "balance", "label": "⚖️ Audio-Balance (Links ↔ Rechts Ring)"}], "default": "waveform" if p.plugin_id == "media_seek" else "default"}] if p.category == "Audio & Medien" and not any(x.get("key") == "visual_style" for x in p.config_schema()) else []
+            import bubble_editor
+            global_fields = [f for f in p.config_schema() if not f.get("state")]
+            full_schema = bubble_editor.composition_schema(draft_cfg) + p.trigger_schema() + extra_vis + global_fields
+            self._render_plugin_schema(cfg_vl, full_schema, draft_cfg, lambda pl=p: _sync_prev(pl))
+            _render_state_box(p)
+            act_row = QHBoxLayout()
+            is_dis = bubble_plugins.is_disabled(p.plugin_id)
+            dis_b = QPushButton(tr("✅ Plugin aktivieren") if is_dis else tr("🚫 Plugin deaktivieren")); dis_b.setObjectName("SecondaryBtn")
+            dis_b.clicked.connect(lambda _, pid=p.plugin_id, d=is_dis: (bubble_plugins.set_disabled(pid, not d), _fill_list()))
+            act_row.addWidget(dis_b)
+            if p.manifest.get("_source") == "user":
+                uni_b = QPushButton(tr("🗑️ Deinstallieren")); uni_b.setObjectName("SecondaryBtn")
+                uni_b.clicked.connect(lambda _, pid=p.plugin_id: (bubble_plugins.uninstall_plugin(pid), _fill_list()))
+                act_row.addWidget(uni_b)
+            act_row.addStretch(); cfg_vl.addLayout(act_row); cfg_vl.addStretch(); _sync_prev(p)
+        rst_b.clicked.connect(lambda: _show_det(lst.currentRow()))
+        def _fill_list():
+            lst.clear(); plgs.clear(); q = srch.text().strip().lower()
+            for p in bubble_plugins.list_plugins():
+                if q and q not in f"{p.name} {p.category} {p.description} {p.plugin_id}".lower(): continue
+                plgs.append(p)
+                pm = QPixmap(24, 24); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 24, 24), p.default_icon, QColor("#E9D5FF"), 17); qp.end()
+                lst.addItem(QListWidgetItem(QIcon(pm), f"{tr(p.name)}\n[{tr(p.category)}]"))
+            if plgs: lst.setCurrentRow(0)
+        def _cur_plg():
+            r = lst.currentRow()
+            return plgs[r] if 0 <= r < len(plgs) else None
+        def _sel_pid(target_pid):
+            _fill_list()
+            for idx_p, item_p in enumerate(plgs):
+                if item_p.plugin_id == target_pid: lst.setCurrentRow(idx_p); break
+        def _act_new():
+            import bubble_editor
+            cur = _cur_plg()
+            base_id = (cur.manifest.get("_base_plugin_id") or cur.plugin_id) if cur else "media_seek"
+            bubble_editor.open_new_bubble_studio(dlg, base_id, dict(draft_cfg), _sel_pid)
+        def _act_save():
+            cur = _cur_plg()
+            if not cur: return
+            if cur.manifest.get("_source") == "preset":
+                pid = bubble_plugins.save_user_preset(cur.name, cur.manifest.get("_base_plugin_id", "media_seek"), dict(draft_cfg), preset_id=cur.plugin_id)
+                _sel_pid(pid)
+            else:
+                _act_new()
+        def _act_dup():
+            cur = _cur_plg()
+            if not cur: return
+            nm, ok = self._ask_text(tr("Bubble-Profil duplizieren"), tr("Neuer Name:"), default=f"{tr(cur.name)} (Kopie)")
+            if ok and nm.strip():
+                base_id = cur.manifest.get("_base_plugin_id") or cur.plugin_id
+                pid = bubble_plugins.save_user_preset(nm, base_id, dict(draft_cfg))
+                _sel_pid(pid)
+        def _act_del():
+            cur = _cur_plg()
+            if cur and cur.manifest.get("_source") == "preset":
+                bubble_plugins.delete_user_preset(cur.plugin_id); _fill_list()
+        def _act_exp():
+            cur = _cur_plg()
+            if not cur: return
+            fp, _ = QFileDialog.getSaveFileName(dlg, tr("Bubble-Profil exportieren"), os.path.expanduser(f"~/{cur.plugin_id}.json"), "JSON (*.json)")
+            if fp:
+                clean = {k: v for k, v in draft_cfg.items() if not str(k).startswith("_")}
+                json.dump({"litio_bubble_preset": cur.name, "base_plugin_id": cur.manifest.get("_base_plugin_id") or cur.plugin_id, "config": clean}, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        def _act_imp():
+            fp, _ = QFileDialog.getOpenFileName(dlg, tr("Bubble-Profil importieren"), os.path.expanduser("~"), "JSON (*.json)")
+            if fp and os.path.exists(fp):
+                raw = json.load(open(fp, encoding="utf-8"))
+                if "litio_bubble_preset" in raw:
+                    pid = bubble_plugins.save_user_preset(raw["litio_bubble_preset"], raw.get("base_plugin_id", "media_seek"), raw.get("config", {}))
+                    _sel_pid(pid)
+        new_b.clicked.connect(_act_new); sav_b.clicked.connect(_act_save); dup_b.clicked.connect(_act_dup)
+        del_b.clicked.connect(_act_del); exp_b.clicked.connect(_act_exp); imp_b.clicked.connect(_act_imp)
+        lst.currentRowChanged.connect(_show_det); srch.textChanged.connect(lambda _: _fill_list())
+        rel_b.clicked.connect(lambda: (bubble_plugins.reload_plugins(), _fill_list())); _fill_list()
+        if isinstance(initial_slot, dict):
+            init_p = bubble_plugins.get_plugin(initial_slot.get("plugin_id", "")) or bubble_plugins.get_plugin_for_action(initial_slot.get("action", ""))
+            if init_p:
+                _sel_pid(init_p.plugin_id)
+                draft_cfg.update({k: v for k, v in initial_slot.items() if not str(k).startswith("_")})
+                _show_det(lst.currentRow())
+        br = QHBoxLayout()
+        hint = QLabel(tr("Eigene Plugins: ~/.config/litio-optionless/plugins/bubbles/  |  Eigene SVGs: ~/.config/litio-optionless/icons/")); hint.setStyleSheet("font-size: 11px; color: #8B829E;"); br.addWidget(hint); br.addStretch()
+        cn_b = QPushButton(tr("Schließen")); cn_b.setObjectName("SecondaryBtn"); cn_b.clicked.connect(dlg.reject); br.addWidget(cn_b)
+        def _use_sel():
+            row = lst.currentRow()
+            if 0 <= row < len(plgs):
+                clean_cfg = {k: v for k, v in draft_cfg.items() if not str(k).startswith("_")}
+                on_apply_plugin(plgs[row].plugin_id, clean_cfg); dlg.accept()
+        ok_b = QPushButton(tr("✓ Mit Konfiguration übernehmen")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(_use_sel); br.addWidget(ok_b)
+        lst.itemDoubleClicked.connect(lambda _: _use_sel()); vl.addLayout(br); dlg.exec()
+
+    def open_single_bubble_dialog(self, slot_item, on_save):
+        import orbit_ring
+        from PyQt6.QtWidgets import QScrollArea, QDialog
+        from PyQt6.QtCore import QSize
+        bubble_plugins.reload_plugins()
+        p = bubble_plugins.get_plugin(slot_item.get("plugin_id", "")) or bubble_plugins.get_plugin_for_action(slot_item.get("action", ""))
+        if not p: return
+        draft_cfg = dict(p.default_config()); draft_cfg.update(slot_item)
+        dlg = QDialog(self if self.isVisible() else None); dlg.setWindowTitle(f"⚙️ {tr(p.name)} – {tr('Bubble-Konfiguration')}")
+        dlg.resize(980, 760); dlg.setMinimumSize(860, 620); dlg.setSizeGripEnabled(True)
+        dlg.setStyleSheet(STYLESHEET + " QDialog { background-color: #13101B; }")
+        vl = QVBoxLayout(dlg); vl.setContentsMargins(20, 16, 20, 16); vl.setSpacing(12)
+        det = QFrame(); det.setStyleSheet("background-color: #120F1A; border: 1px solid #2E293D; border-radius: 12px;")
+        dl = QVBoxLayout(det); dl.setContentsMargins(18, 16, 18, 16); dl.setSpacing(10)
+        split = QHBoxLayout(); split.setSpacing(16); l_col = QVBoxLayout(); l_col.setSpacing(8)
+        d_title = QLabel(tr(p.name)); d_title.setStyleSheet("font-size: 17px; font-weight: 700; color: #F3F0F8; border: none;"); l_col.addWidget(d_title)
+        d_meta = QLabel(f"ID: {p.plugin_id}  ·  v{p.version}  ·  {tr(p.category)}"); d_meta.setStyleSheet("font-size: 11px; color: #A855F7; font-weight: 600; border: none;"); l_col.addWidget(d_meta)
+        d_desc = QLabel(tr(p.description or p.tip or "")); d_desc.setWordWrap(True); d_desc.setStyleSheet("font-size: 12px; color: #D8D1E8; border: none;"); l_col.addWidget(d_desc)
+        cfg_scroll = QScrollArea(); cfg_scroll.setWidgetResizable(True); cfg_scroll.setMinimumHeight(260); cfg_scroll.setFrameShape(QFrame.Shape.NoFrame); cfg_scroll.setStyleSheet("background: transparent; border: none;")
+        cfg_host = QWidget(); cfg_host.setStyleSheet("border: none; background: transparent;"); cfg_vl = QVBoxLayout(cfg_host); cfg_vl.setContentsMargins(2, 2, 8, 2); cfg_vl.setSpacing(8)
+        cfg_scroll.setWidget(cfg_host); l_col.addWidget(cfg_scroll, 1); split.addLayout(l_col, 1)
+        r_col = QVBoxLayout(); r_col.setSpacing(8); prev = orbit_ring.BubbleSandboxPreview(); r_col.addWidget(prev)
+        st_bar = QHBoxLayout(); st_bar.setSpacing(4); r_col.addLayout(st_bar)
+        st_cfg_w = QWidget(); st_cfg_w.setFixedWidth(290); st_cfg_w.setStyleSheet("border: none; background: transparent;")
+        st_cfg_vl = QVBoxLayout(st_cfg_w); st_cfg_vl.setContentsMargins(0, 4, 0, 0); st_cfg_vl.setSpacing(6); r_col.addWidget(st_cfg_w); r_col.addStretch()
+        live_cb = QCheckBox(tr("⚡ Echte Befehle live ausführen")); live_cb.toggled.connect(lambda v: setattr(prev, "live_exec", bool(v))); r_col.addWidget(live_cb)
+        split.addLayout(r_col); dl.addLayout(split, 1); vl.addWidget(det, 1)
+        def _clear_lay(lay):
+            while lay.count():
+                it = lay.takeAt(0)
+                if it.widget(): it.widget().deleteLater()
+                elif it.layout(): _clear_lay(it.layout())
+        def _sync_prev():
+            sl = bubble_plugins.to_orbit_slot(p.plugin_id, draft_cfg) or {}
+            for k_p in ("_preview_state", "_custom_icon_override"):
+                if k_p in draft_cfg: sl[k_p] = draft_cfg[k_p]
+            prev.set_slot(sl)
+        ico_row = QHBoxLayout(); ico_row.setSpacing(8)
+        ico_cmb = QComboBox(); ico_cmb.setIconSize(QSize(34, 34)); ico_cmb.setMinimumHeight(44)
+        ico_cmb.addItem(tr("🚫 Kein Icon (nur Waveform / Visualisierung)"), "none")
+        for code, lbl in orbit_ring.list_all_icons():
+            pm = QPixmap(34, 34); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+            orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 34, 34), code, QColor("#E9D5FF"), 24); qp.end()
+            ico_cmb.addItem(QIcon(pm), f"  {tr(lbl)}", code)
+        if ico_cmb.findData(draft_cfg.get("icon", p.default_icon)) >= 0: ico_cmb.setCurrentIndex(ico_cmb.findData(draft_cfg.get("icon", p.default_icon)))
+        ico_cmb.currentIndexChanged.connect(lambda ix: (draft_cfg.update({"icon": ico_cmb.itemData(ix), "_custom_icon_override": ico_cmb.itemData(ix)}), _sync_prev()))
+        ico_row.addWidget(QLabel(tr("🖼️ Bubble-Icon:"))); ico_row.addWidget(ico_cmb, 1)
+        ico_btn = QPushButton("✨ " + tr("Zustands-Studio…")); ico_btn.setObjectName("SecondaryBtn")
+        ico_btn.clicked.connect(lambda: self._open_icon_studio(dlg, p, draft_cfg, _sync_prev)); ico_row.addWidget(ico_btn); cfg_vl.addLayout(ico_row)
+        st_btns_map = {}
+        def _render_state_box():
+            _clear_lay(st_cfg_vl)
+            cur_s = draft_cfg.get("_preview_state") or (next(iter(p.states)) if p.states else "normal")
+            if "overdrive" in st_btns_map:
+                od_on = bool(draft_cfg.get("allow_overdrive", True)); st_btns_map["overdrive"].setVisible(od_on)
+                if not od_on and cur_s == "overdrive": cur_s = "normal"; draft_cfg["_preview_state"] = "normal"
+            for k_b, btn_b in st_btns_map.items():
+                btn_b.setStyleSheet("border: 1px solid #A855F7; background: #2A1F42; font-weight: 700;" if k_b == cur_s else "")
+            st_fields = [f for f in p.config_schema() if f.get("state") == cur_s]
+            if not st_fields and not p.states:
+                st_fields = [{"key": "glow_color", "type": "color", "label": "Gauge", "default": p.default_glow or "#A855F7"}, {"key": "fill_color", "type": "color", "label": "Bubble", "default": "#221C30"}]
+            if st_fields: self._render_plugin_schema(st_cfg_vl, st_fields, draft_cfg, lambda: (_render_state_box(), _sync_prev()))
+        if p.states:
+            for sid, sdef in p.states.items():
+                b = QPushButton(tr(sdef.get("label", sid))); b.setObjectName("SecondaryBtn")
+                b.clicked.connect(lambda _, s=sid: (draft_cfg.update({"_preview_state": s}), _render_state_box(), _sync_prev()))
+                st_bar.addWidget(b); st_btns_map[sid] = b
+            st_bar.addStretch()
+        self._render_plugin_schema(cfg_vl, p.trigger_schema() + [f for f in p.config_schema() if not f.get("state")], draft_cfg, _sync_prev)
+        cfg_vl.addStretch(); _render_state_box(); _sync_prev()
+        br = QHBoxLayout(); br.addStretch()
+        cn_b = QPushButton(tr("Abbrechen")); cn_b.setObjectName("SecondaryBtn"); cn_b.clicked.connect(dlg.reject); br.addWidget(cn_b)
+        def _save_it():
+            clean = {k: v for k, v in draft_cfg.items() if not str(k).startswith("_")}
+            new_sl = bubble_plugins.to_orbit_slot(p.plugin_id, clean) or clean
+            on_save(new_sl); dlg.accept()
+        ok_b = QPushButton(tr("✓ Einstellungen übernehmen")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(_save_it); br.addWidget(ok_b)
+        vl.addLayout(br); scr_g = (QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()).availableGeometry()
+        dlg.move(scr_g.center().x() - dlg.width() // 2, scr_g.center().y() - dlg.height() // 2)
+        dlg.show(); dlg.raise_(); dlg.activateWindow(); dlg.exec()
+
     def open_orbit_overlay(self):
         import orbit_ring, copy
-        ov = QFrame(self); ov.setObjectName("SubOv"); ov.setGeometry(0, 0, self.width(), self.height()); ov.setStyleSheet("background-color: rgba(12, 10, 18, 220);")
-        card = QFrame(ov); card.setObjectName("Card"); card.setFixedSize(880, 610); card.move((self.width() - 880) // 2, (self.height() - 610) // 2)
+        from PyQt6.QtWidgets import QDialog
+        ov = QDialog(self); ov.setWindowTitle(f"{ACTION_LABELS.get(self.current_slot, self.current_slot)}: {tr('Orbit Konfiguration')}")
+        ov.setWindowFlags(Qt.WindowType.Window); ov.resize(1120, 760); ov.setMinimumSize(1040, 700); ov.setSizeGripEnabled(True)
+        ov.setStyleSheet(STYLESHEET + " QDialog { background-color: #13101B; }")
+        ov_vl = QVBoxLayout(ov); ov_vl.setContentsMargins(14, 14, 14, 14)
+        card = QFrame(ov); card.setObjectName("Card"); ov_vl.addWidget(card)
         cl = QVBoxLayout(card); cl.setContentsMargins(24, 20, 24, 20); cl.setSpacing(14)
-        top_o = QHBoxLayout(); slot_k = self.current_slot
-        hdr = QLabel(f"{tr('Orbit-Ring')} — {ACTION_LABELS.get(slot_k, slot_k)}:"); hdr.setStyleSheet("font-size: 16px; font-weight: 700; color: #C084FC; background: transparent;"); top_o.addWidget(hdr)
-        op_cb = QComboBox(); op_cb.addItems(list(self.config["profiles"].keys())); op_cb.setCurrentText(self.prof_combo.currentText()); top_o.addWidget(op_cb)
-        tpl_cb = QComboBox(); top_o.addWidget(tpl_cb)
+        slot_k = self.current_slot
+        hdr = QLabel(f"{ACTION_LABELS.get(slot_k, slot_k)}: {tr('Orbit Konfiguration')}"); hdr.setStyleSheet("font-size: 18px; font-weight: 700; color: #C084FC; background: transparent;"); cl.addWidget(hdr)
+        top_o = QHBoxLayout(); top_o.setSpacing(8)
+        tgt_lbl = QLabel(tr("Zielanwendung (Profil/Fenster wählen):")); tgt_lbl.setStyleSheet("font-size: 12px; color: #B4A8C8; font-weight: 600; background: transparent;"); top_o.addWidget(tgt_lbl)
+        op_cb = QComboBox(); op_cb.setMinimumWidth(165); op_cb.addItems(list(self.config["profiles"].keys())); op_cb.setCurrentText(self.prof_combo.currentText()); top_o.addWidget(op_cb)
+        tpl_cb = QComboBox(); tpl_cb.setMinimumWidth(185); top_o.addWidget(tpl_cb)
         def _get_sys_tpls():
-            base = {k: {"slots": copy.deepcopy(v)} for k, v in orbit_ring.ORBIT_TEMPLATES.items()}
-            for k, v in self.config.get("system_orbit_templates", {}).items(): base[k] = copy.deepcopy(v)
-            return base
+            return {k: copy.deepcopy(v) for k, v in self.config.get("system_orbit_templates", {}).items()}
         def _refresh_tpl_cb(sel_item=None):
-            tpl_cb.blockSignals(True); tpl_cb.clear(); tpl_cb.addItem(tr("Vorlage laden..."), None)
+            tpl_cb.blockSignals(True); tpl_cb.clear(); tpl_cb.addItem(tr("LiTiO Spezial laden"), None)
             for k in _get_sys_tpls(): tpl_cb.addItem(k, ("sys", k))
             for k in self.config.get("user_orbit_templates", {}): tpl_cb.addItem(f"★ {k}", ("user", k))
             if sel_item:
@@ -1193,11 +1736,12 @@ class LitioOptionlessWindow(QMainWindow):
             tpl_cb.blockSignals(False)
             cur_d = tpl_cb.currentData()
             del_tpl_b.setEnabled(bool(cur_d and cur_d[0] == "user"))
-        save_tpl_b = QPushButton("💾"); save_tpl_b.setObjectName("SecondaryBtn"); save_tpl_b.setFixedWidth(36); save_tpl_b.setToolTip(tr("Vorlage speichern / überschreiben")); top_o.addWidget(save_tpl_b)
-        del_tpl_b = QPushButton("🗑️"); del_tpl_b.setObjectName("SecondaryBtn"); del_tpl_b.setFixedWidth(36); del_tpl_b.setToolTip(tr("Eigene Orbit-Vorlage löschen (Systemvorlagen geschützt)")); top_o.addWidget(del_tpl_b)
+        save_tpl_b = QPushButton("💾"); save_tpl_b.setObjectName("SecondaryBtn"); save_tpl_b.setFixedWidth(36); save_tpl_b.setToolTip(tr("LiTiO Spezial-Orbit speichern")); top_o.addWidget(save_tpl_b)
+        del_tpl_b = QPushButton("🗑️"); del_tpl_b.setObjectName("SecondaryBtn"); del_tpl_b.setFixedWidth(36); del_tpl_b.setToolTip(tr("Eigenen Spezial-Orbit löschen")); top_o.addWidget(del_tpl_b)
         _refresh_tpl_cb()
-        rst_b = QPushButton(tr("Global nutzen")); rst_b.setObjectName("SecondaryBtn"); top_o.addWidget(rst_b); cl.addLayout(top_o)
+        rst_b = QPushButton(tr("Global nutzen")); rst_b.setObjectName("SecondaryBtn"); top_o.addWidget(rst_b); top_o.addStretch(); cl.addLayout(top_o)
         def _get_slots(pn):
+            self._reload_disk_config()
             pd = self.config["profiles"].get(pn, {})
             raw = pd.get("orbit_rings", {}).get(slot_k) or pd.get("orbit_ring") or self.config["profiles"].get("Global (Standard)", {}).get("orbit_rings", {}).get(slot_k)
             s = copy.deepcopy(raw if raw else self.config.get("orbit_rings", {}).get(slot_k) or self.config.get("orbit_ring", orbit_ring.DEFAULT_SLOTS))
@@ -1207,130 +1751,26 @@ class LitioOptionlessWindow(QMainWindow):
         body = QHBoxLayout(); body.setSpacing(24)
         ctrl = QVBoxLayout(); ctrl.setSpacing(10)
         dirs = [tr("↑ Oben"), tr("↗ Oben-Rechts"), tr("→ Rechts"), tr("↘ Unten-Rechts"), tr("↓ Unten"), tr("↙ Unten-Links"), tr("← Links"), tr("↖ Oben-Links")]
-        dlbl = QLabel(f"Bubble 1: {tr('↑ Oben')}"); dlbl.setStyleSheet("color: #E8E3F2; font-weight: 600; background: transparent;"); ctrl.addWidget(dlbl)
-        r_top = QHBoxLayout(); ic_cb = QComboBox(); ic_cb.setFixedWidth(78)
-        for vk, vlbl in orbit_ring.VEC_ICONS:
-            pm = QPixmap(22, 22); pm.fill(Qt.GlobalColor.transparent); qp = QPainter(pm); qp.setRenderHint(QPainter.RenderHint.Antialiasing)
-            orbit_ring.draw_orbit_icon(qp, QRectF(0, 0, 22, 22), vk, QColor("#E9D5FF"), 16); qp.end()
-            ic_cb.addItem(QIcon(pm), "", vk); ic_cb.setItemData(ic_cb.count()-1, vlbl, Qt.ItemDataRole.ToolTipRole)
-        ie = QLineEdit(next(iter(slots)).get("icon", "vec:star")); ie.setFixedWidth(88); ie.setPlaceholderText("vec:...")
-        ic_cb.currentIndexChanged.connect(lambda idx: ie.setText(ic_cb.itemData(idx) or ic_cb.itemText(idx))); r_top.addWidget(ic_cb)
-        le = QLineEdit(next(iter(slots)).get("label", "")); le.setPlaceholderText(tr("Beschriftung"))
-        r_top.addWidget(ie); r_top.addWidget(le); ctrl.addLayout(r_top)
-        ic_cb.setToolTip(tr("Passendes Symbol aus der Liste wählen")); ie.setToolTip(tr("Eigenes Emoji oder Zeichen eingeben")); le.setToolTip(tr("Beschriftung der Bubble im Orbit-Ring"))
-        pre = QComboBox(); pre.setToolTip(tr("Vordefinierte Aktion auswählen"))
-        _populate_action_combo(pre, SUB_PRESET_SHORTCUTS, is_bubble=True)
-        ctrl.addWidget(pre); ae = ShortcutRecorderEdit(); ae.setToolTip(tr("Klicken und Tastenkombination drücken oder Befehl eingeben"))
-        init_act = next(iter(slots)).get("action", ""); ae.setText(init_act)
-        ctrl.addWidget(ae)
-        clbl = QLabel(tr("Mitte / Halten (ohne Bubble):")); clbl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); ctrl.addWidget(clbl)
+        top_btns = QHBoxLayout(); top_btns.setSpacing(8)
+        brw_btn = QPushButton("🧩 " + tr("Bubble-Browser && KI-Studio…")); brw_btn.setObjectName("AccentBtn")
+        des_btn = QPushButton("🎨 " + tr("Orbit-Design && Systemfarben")); des_btn.setObjectName("SecondaryBtn"); des_btn.setCheckable(True)
+        top_btns.addWidget(brw_btn, 1); top_btns.addWidget(des_btn); ctrl.addLayout(top_btns)
+
+        from PyQt6.QtWidgets import QScrollArea
+        slot_scr = QScrollArea(); slot_scr.setWidgetResizable(True); slot_scr.setFrameShape(QFrame.Shape.NoFrame); slot_scr.setStyleSheet("background: transparent;")
+        slot_host = QWidget(); slot_vl = QVBoxLayout(slot_host); slot_vl.setContentsMargins(0, 0, 4, 0); slot_vl.setSpacing(6)
+        slot_scr.setWidget(slot_host); ctrl.addWidget(slot_scr, 1)
+
+        des_box = QFrame(); des_box.setStyleSheet("background-color: #161221; border: 1px solid #2E293D; border-radius: 10px;")
+        dl_box = QVBoxLayout(des_box); dl_box.setContentsMargins(14, 14, 14, 14); dl_box.setSpacing(10); des_box.hide()
+        clbl = QLabel(tr("Mitte / Halten (ohne Bubble):")); clbl.setStyleSheet("color: #B4A8C8; font-size: 11px; background: transparent;"); dl_box.addWidget(clbl)
         crow = QHBoxLayout(); ce_cb = QComboBox(); [ce_cb.addItem(l, v) for l, v in [(tr("Vorlage..."), ""), (tr("Strg halten (Zoom)"), "Control_L"), (tr("Leertaste (Verschieben)"), "space"), (tr("Umschalt halten"), "Shift_L"), (tr("Alt halten"), "Alt_L")]]
         ce = QLineEdit(); ce.setPlaceholderText("z. B. Control_L oder space")
         _pd0 = self.config["profiles"].get(op_cb.currentText(), {})
         init_c = _pd0.get("orbit_centers", {}).get(slot_k) or _pd0.get("orbit_center") or (self.config.get("orbit_centers", {}).get(slot_k, "") if op_cb.currentText() == "Global (Standard)" else "")
         ce.setText(init_c); _ci0 = ce_cb.findData(init_c); ce_cb.setCurrentIndex(_ci0 if _ci0 >= 0 else 0)
         ce_cb.currentIndexChanged.connect(lambda i: ce.setText(ce_cb.itemData(i)) if i > 0 else None)
-        crow.addWidget(ce_cb); crow.addWidget(ce); ctrl.addLayout(crow)
-        tip_lbl = QLabel(""); tip_lbl.setWordWrap(True); tip_lbl.setStyleSheet("color: #C084FC; font-size: 11px; font-style: italic; background: transparent;"); ctrl.addWidget(tip_lbl)
-        wm_row = QHBoxLayout(); wm_lbl = QLabel(tr("Mausrad bei Hover:")); wm_lbl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;")
-        wm_cb = QComboBox()
-        for wl, wv in [(tr("Freilauf (schnelles Durchziehen)"), "freespin"), (tr("Raste (präzise Schritte)"), "ratchet"), (tr("Nativ (unverändert)"), "native")]:
-            wm_cb.addItem(wl, wv)
-        wm_row.addWidget(wm_lbl); wm_row.addWidget(wm_cb, 1); ctrl.addLayout(wm_row)
-        sp_col_btn = QPushButton(tr("🎨 Farbgebung...")); sp_col_btn.setObjectName("SecondaryBtn"); wm_row.addWidget(sp_col_btn)
-        def _open_sp_color():
-            it = slots[pad.sel]; snap_it = copy.deepcopy(it); act_s = it.get("action", "")
-            is_vol = act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound")
-            is_pwr = act_s in ("power_profile_cycle", "sys_power")
-            is_med = (act_s == "sys_media")
-            is_skip = (act_s == "sys_track_skip")
-            h_dlg = 568 if is_vol else (445 if is_pwr else (430 if (is_med or is_skip) else 340))
-            sub = QFrame(ov); sub.setObjectName("SubOv"); sub.setGeometry(0, 0, ov.width(), ov.height()); sub.paintEvent = lambda ev, w=sub: QPainter(w).fillRect(w.rect(), QColor(10, 8, 16, 215))
-            sc = QFrame(sub); sc.setObjectName("Card"); sc.setFixedSize(650, h_dlg); sc.move((ov.width()-650)//2, (ov.height()-h_dlg)//2)
-            sl_v = QVBoxLayout(sc); sl_v.setContentsMargins(20, 16, 20, 16); sl_v.setSpacing(10)
-            st = QLabel(tr("Farbgebung: Bubble/Gauge")); st.setStyleSheet("font-size: 15px; font-weight: 700; color: #C084FC; background: transparent;"); sl_v.addWidget(st)
-            sb_h = QHBoxLayout(); sb_h.setSpacing(18); prv = orbit_ring.SpecialBubblePreview(it, hex_ed.text().strip()); prv.setStyleSheet("background-color: #120F1A; border-radius: 18px;"); sb_h.addWidget(prv)
-            sr = QVBoxLayout(); sr.setSpacing(6); eds = []
-            def _mk_row(title, key, def_hex):
-                lb = QLabel(tr(title)); lb.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); sr.addWidget(lb)
-                rw = QHBoxLayout(); cur_v = it.get(key) or def_hex
-                ed = QLineEdit(cur_v); ed.setPlaceholderText(def_hex); ed.setMaxLength(9); rw.addWidget(ed, 1); eds.append((ed, key, def_hex))
-                ed.textChanged.connect(lambda v, k=key: (it.update({k: v.strip()}), prv.update(), pad.update()))
-                b_c = QPushButton("🎨 " + tr("Wählen")); b_c.setMinimumWidth(110); b_c.setToolTip(tr("Farbwähler & Pipette öffnen")); b_c.setObjectName("SecondaryBtn")
-                def _open_cd(checked=False, e=ed, d_hx=def_hex):
-                    ic = orbit_ring._parse_hex_rgba(e.text()) or orbit_ring._parse_hex_rgba(d_hx) or QColor("#A855F7"); box = []
-                    gc = f"import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);cp=Gtk.CssProvider();cp.load_from_data(b'window,dialog{{background-color:#161221;color:#EDE8F5;}}headerbar{{background:#120E1A;color:#C084FC;border-bottom:1px solid #2D2640;}}entry{{background:#221C30;color:#FFFFFF;border:1px solid #3A334F;border-radius:8px;padding:6px;}}button{{background:#252133;color:#E8E3F2;border:1px solid #3A334F;border-radius:8px;padding:7px 14px;font-weight:600;}}button:hover{{background:#322C45;}}button.suggested-action{{background:#9333EA;color:#FFFFFF;border:none;font-weight:700;}}button.suggested-action:hover{{background:#A855F7;}}');Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),cp,800);dlg=Gtk.ColorChooserDialog(title='LiTiO Farbauswahl');dlg.set_use_alpha(True);dlg.set_keep_above(True);dlg.set_property('show-editor',True);c=Gdk.RGBA({ic.red()/255.0:.6f},{ic.green()/255.0:.6f},{ic.blue()/255.0:.6f},{ic.alpha()/255.0:.6f});dlg.set_rgba(c);dlg.show_all();dlg.set_rgba(c);dlg.present();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{{int(round(rc.red*255)):02X}}{{int(round(rc.green*255)):02X}}{{int(round(rc.blue*255)):02X}}{{int(round(rc.alpha*255)):02X}}' if res==Gtk.ResponseType.OK else '')"
-                    def _worker():
-                        res = subprocess.run([sys.executable if __import__("importlib.util").util.find_spec("gi") else "/usr/bin/python3", "-c", gc], capture_output=True, text=True)
-                        box.append((res.stdout.strip(), res.stderr.strip()))
-                    threading.Thread(target=_worker, daemon=True).start()
-                    tm = QTimer(self); tm.timeout.connect(lambda: (tm.stop(), e.setText(box[0][0]) if box[0][0] else None) if box else None); tm.start(60)
-                b_c.clicked.connect(_open_cd); rw.addWidget(b_c); sr.addLayout(rw); return ed
-            def_glow_c = orbit_ring._special_bubble_glow(act_s)
-            def_glow_hx = f"#{def_glow_c.red():02X}{def_glow_c.green():02X}{def_glow_c.blue():02X}" if def_glow_c else "#A855F7"
-            if is_skip:
-                _mk_row("Lichtkranz-Farbe (Hover-Outline / #RRGGBBAA):", "skip_ring_color", "#06B6D4")
-                _mk_row("Leuchtpunkt-Farbe (Skip-Indikator / #RRGGBBAA):", "skip_dot_color", "#F43F5E")
-            elif is_med:
-                _mk_row("Ring-Farbe 1 (Vorwärts / #RRGGBBAA):", "seek_color_1", "#06B6D4")
-                _mk_row("Ring-Farbe 2 (Rückwärts / #RRGGBBAA):", "seek_color_2", "#EC4899")
-            elif is_pwr:
-                _mk_row("Stufe 1 · Energiesparen (#RRGGBBAA):", "pwr_low_color", "#22C55E")
-                _mk_row("Stufe 2 · Ausbalanciert (#RRGGBBAA):", "pwr_mid_color", "#EAB308")
-                _mk_row("Stufe 3 · Höchstleistung (#RRGGBBAA):", "pwr_high_color", "#EF4444")
-            else:
-                _mk_row("Balken & Glow-Outline (#RRGGBBAA):" if orbit_ring.get_bubble_wheel_class(act_s)[1] else "Glow-Outline bei Hover (#RRGGBBAA):", "glow_color", def_glow_hx)
-            _mk_row("Bubble-Füllung / Hintergrund (#RRGGBBAA):", "fill_color", "#9333EA")
-            od_cb = None; spk_cb = None; od_rat_cb = None
-            if is_vol:
-                od_cb = QCheckBox(tr("⚡ Overdrive-Effekt (> 100 %) aktivieren")); od_cb.setChecked(it.get("overdrive_enabled", True))
-                od_cb.toggled.connect(lambda v: (it.update({"overdrive_enabled": v}), prv.update(), pad.update())); sr.addWidget(od_cb)
-                _mk_row("Overdrive-Farbe (> 100 %, #RRGGBBAA):", "overdrive_color", "#FF1EAD")
-                _mk_row("Bubble-Hover bei Overdrive (> 100 %, #RRGGBBAA):", "overdrive_bubble_color", "#FF1EAD")
-                spk_cb = QCheckBox(tr("✨ Funken-Effekt (Sparkle) an der Spitze")); spk_cb.setChecked(it.get("overdrive_sparkle", True))
-                spk_cb.toggled.connect(lambda v: (it.update({"overdrive_sparkle": v}), prv.update(), pad.update())); sr.addWidget(spk_cb)
-                od_rat_cb = QCheckBox(tr("🔒 Bei Overdrive (> 100 %) einrasten")); od_rat_cb.setChecked(it.get("overdrive_ratchet", False))
-                od_rat_cb.toggled.connect(lambda v: it.update({"overdrive_ratchet": v})); sr.addWidget(od_rat_cb)
-            rs_b = QPushButton(tr("Standardfarben wiederherstellen")); rs_b.setObjectName("SecondaryBtn")
-            def _reset_cols():
-                for e, k, d_hx in eds: it.pop(k, None); e.setText(d_hx)
-                if od_cb: od_cb.setChecked(True)
-                if spk_cb: spk_cb.setChecked(True)
-                if od_rat_cb: od_rat_cb.setChecked(False)
-            rs_b.clicked.connect(_reset_cols); sr.addWidget(rs_b); sr.addStretch()
-            sb_h.addLayout(sr, 1); sl_v.addLayout(sb_h)
-            def _cancel_sp():
-                it.clear(); it.update(snap_it); pad.update(); sub.deleteLater()
-            sub._on_esc = _cancel_sp
-            brow_sp = QHBoxLayout(); brow_sp.addStretch()
-            cn_b = QPushButton(tr("Abbrechen")); cn_b.setObjectName("SecondaryBtn"); cn_b.clicked.connect(_cancel_sp); brow_sp.addWidget(cn_b)
-            ok_b = QPushButton(tr("Fertig")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(sub.deleteLater); brow_sp.addWidget(ok_b)
-            sl_v.addLayout(brow_sp); sub.show()
-        sp_col_btn.clicked.connect(_open_sp_color)
-        def _upd_tip(act_s, cur_slot=None):
-            sp_info = orbit_ring.get_bubble_wheel_class(act_s)[1]
-            is_sp = bool(sp_info)
-            wm_lbl.setVisible(is_sp); wm_cb.setVisible(is_sp); sp_col_btn.setVisible(True)
-            if is_sp:
-                d_wm = (cur_slot or {}).get("wheel_mode") or ("ratchet" if sp_info.get("ratchet") else "freespin")
-                wi = wm_cb.findData(d_wm)
-                wm_cb.blockSignals(True); wm_cb.setCurrentIndex(wi if wi >= 0 else 0); wm_cb.blockSignals(False)
-            if act_s in ("XF86AudioMute", "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "fine_vol_up", "fine_vol_down", "sys_sound"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Lautstärke live."))
-            elif act_s in ("mic_mute", "mic_vol_up", "mic_vol_down"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt den Mikrofon-Pegel live."))
-            elif act_s in ("XF86MonBrightnessUp", "XF86MonBrightnessDown", "sys_display"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen regelt die Helligkeit live."))
-            elif act_s == "orbit_pin":
-                tip_lbl.setText(tr("💡 Klick heftet den Orbit an: Er lässt sich frei verschieben und bleibt beim Auslösen von Bubbles offen."))
-            elif act_s == "sys_media":
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen spult Audio/Video vorwärts und zurück."))
-            elif act_s == "sys_track_skip":
-                tip_lbl.setText(tr("💡 Rast-Rad-Steuerung: Aktiviert die Scrollrad-Rastung bei Hover – hoch springt einen Track vor, runter einen zurück."))
-            elif act_s in ("power_profile_cycle", "sys_power"):
-                tip_lbl.setText(tr("💡 Scrollrad-Steuerung: Im Orbit auf dieser Bubble schweben & drehen schaltet das Energieprofil um."))
-            else: tip_lbl.setText("")
-        _upd_tip(init_act, next(iter(slots)))
+        crow.addWidget(ce_cb); crow.addWidget(ce); dl_box.addLayout(crow)
         def _get_style(pn):
             pd = self.config["profiles"].get(pn, {}); gp = self.config["profiles"].get("Global (Standard)", {})
             st = pd.get("orbit_styles", {}).get(slot_k) or gp.get("orbit_styles", {}).get(slot_k) or {}
@@ -1343,32 +1783,121 @@ class LitioOptionlessWindow(QMainWindow):
         init_st = _get_style(op_cb.currentText())
         chk_lbl = QCheckBox(tr("Beschriftungen unter Bubbles anzeigen")); chk_lbl.setChecked(init_st["show_labels"])
         chk_osd = QCheckBox(tr("System-OSD zusätzlich anzeigen")); chk_osd.setChecked(init_st["show_osd"])
-        chk_col = QCheckBox(tr("Farbintegration System")); chk_col.setChecked(init_st["sys_color"])
-        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Farbe (HEX / Alpha):")); hl.setStyleSheet("color: #B4A8C8; font-size: 12px; background: transparent;"); hex_ed = QLineEdit(init_st["custom_color"]); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(140); hr.addWidget(hl); hr.addWidget(hex_ed); hr.addStretch(); ctrl.addWidget(chk_lbl); ctrl.addWidget(chk_osd); ctrl.addWidget(chk_col); ctrl.addLayout(hr); ctrl.addStretch()
-        def _fill_presets(pn):
-            pre.blockSignals(True); pre.clear()
-            plist = next((v for k, v in orbit_ring.APP_ORBIT_PRESETS.items() if k in pn.lower()), SUB_PRESET_SHORTCUTS)
-            _populate_action_combo(pre, [(tr(l), s) for l, s in plist], is_bubble=True)
-            idx = pre.findData(ae.text()); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
-        _fill_presets(op_cb.currentText())
+        chk_col = QCheckBox(tr("Farbintegration System (Linux-Distro-Akzent)")); chk_col.setChecked(init_st["sys_color"])
+        hr = QHBoxLayout(); hl = QLabel(tr("Eigene Orbit-Farbe:")); hl.setStyleSheet("color: #B4A8C8; font-size: 11px; background: transparent;")
+        hex_ed = QLineEdit(init_st["custom_color"]); hex_ed.setPlaceholderText("#RRGGBBAA"); hex_ed.setMaxLength(9); hex_ed.setFixedWidth(105)
+        orb_sw = QPushButton(); orb_sw.setFixedSize(30, 26); orb_sw.setCursor(Qt.CursorShape.PointingHandCursor)
+        def _upd_osw(hx):
+            c = orbit_ring._parse_hex_rgba(hx) or orbit_ring._get_system_accent() or QColor("#A855F7")
+            orb_sw.setStyleSheet(f"background-color: {c.name()}; border: 1px solid #EDE8F5; border-radius: 6px;")
+        _upd_osw(init_st["custom_color"])
+        def _pick_oc():
+            ic = orbit_ring._parse_hex_rgba(hex_ed.text()) or QColor("#A855F7"); box = []
+            gc = f"import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk,Gdk;Gtk.init([]);cp=Gtk.CssProvider();cp.load_from_data(b'window,dialog{{background-color:#161221;color:#EDE8F5;}}button.suggested-action{{background:#9333EA;color:#FFFFFF;}}');Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),cp,800);dlg=Gtk.ColorChooserDialog(title='LiTiO Orbit-Farbe');dlg.set_use_alpha(True);dlg.set_keep_above(True);dlg.set_property('show-editor',True);c=Gdk.RGBA({ic.red()/255.0:.6f},{ic.green()/255.0:.6f},{ic.blue()/255.0:.6f},{ic.alpha()/255.0:.6f});dlg.set_rgba(c);dlg.show_all();res=dlg.run();rc=dlg.get_rgba();dlg.destroy();print(f'#{{int(round(rc.red*255)):02X}}{{int(round(rc.green*255)):02X}}{{int(round(rc.blue*255)):02X}}{{int(round(rc.alpha*255)):02X}}' if res==Gtk.ResponseType.OK else '')"
+            def _wrk():
+                r = subprocess.run([sys.executable if __import__("importlib.util").util.find_spec("gi") else "/usr/bin/python3", "-c", gc], capture_output=True, text=True)
+                box.append(r.stdout.strip())
+            t = threading.Thread(target=_wrk, daemon=True); t.start()
+            def _poll():
+                if t.is_alive(): QTimer.singleShot(80, _poll); return
+                if box and box[0]: hex_ed.setText(box[0]); _upd_osw(box[0])
+            QTimer.singleShot(80, _poll)
+        orb_sw.clicked.connect(_pick_oc)
+        orb_rst = QPushButton("↺"); orb_rst.setObjectName("SecondaryBtn"); orb_rst.setFixedSize(26, 26); orb_rst.setToolTip(tr("Systemfarbe übernehmen"))
+        orb_rst.clicked.connect(lambda: (hex_ed.setText(""), _upd_osw("")))
+        hex_ed.textChanged.connect(lambda v: _upd_osw(v.strip()))
+        hr.addWidget(hl, 1); hr.addWidget(hex_ed); hr.addWidget(orb_sw); hr.addWidget(orb_rst)
+        tw_row = QHBoxLayout()
+        chk_tw_mod = QCheckBox(tr("🎡 Daumenrad-Rotation nur mit Modifier (sonst Bubble-Steuerung)"))
+        chk_tw_mod.setChecked(bool(self.config.get("orbit_tw_require_mod", True)))
+        tw_mod_cb = QComboBox(); [tw_mod_cb.addItem(l, v) for l, v in [("Strg", "ctrl"), ("Alt", "alt"), ("Shift", "shift"), ("Super", "super")]]
+        if tw_mod_cb.findData(self.config.get("orbit_tw_mod_key", "ctrl")) >= 0: tw_mod_cb.setCurrentIndex(tw_mod_cb.findData(self.config.get("orbit_tw_mod_key", "ctrl")))
+        chk_tw_mod.toggled.connect(lambda v: self.config.update({"orbit_tw_require_mod": bool(v)}))
+        tw_mod_cb.currentIndexChanged.connect(lambda i: self.config.update({"orbit_tw_mod_key": tw_mod_cb.itemData(i)}))
+        tw_row.addWidget(chk_tw_mod, 1); tw_row.addWidget(tw_mod_cb)
+        dl_box.addWidget(chk_lbl); dl_box.addWidget(chk_osd); dl_box.addWidget(chk_col); dl_box.addLayout(tw_row); dl_box.addLayout(hr); dl_box.addStretch(); ctrl.addWidget(des_box, 1)
+        des_btn.toggled.connect(lambda v: (des_box.setVisible(bool(v)), slot_scr.setVisible(not bool(v))))
+
+        def _get_slot_plugin(it):
+            return bubble_plugins.get_plugin(it.get("plugin_id", "")) or bubble_plugins.get_plugin_for_action(it.get("action", ""))
+
+        slot_combos = []; slot_rows = []
+        def _hl_slot_row(sel_i):
+            for ri, rf in enumerate(slot_rows):
+                if ri == sel_i:
+                    rf.setStyleSheet("background-color: #271C3D; border: 2px solid #A855F7; border-radius: 8px;")
+                else:
+                    rf.setStyleSheet("background-color: #161221; border: 1px solid #2A243B; border-radius: 8px;")
+            if 0 <= sel_i < len(slot_rows): slot_scr.ensureWidgetVisible(slot_rows[sel_i])
+        def _edit_slot_idx(idx_s):
+            import bubble_editor
+            pad.sel = idx_s; pad.update()
+            def _on_saved(new_sl):
+                slots[idx_s].clear(); slots[idx_s].update(new_sl)
+                _sync_slot_combos(); _hl_slot_row(idx_s); pad.sel = idx_s; pad.refresh_gauge(); pad.update()
+            bubble_editor.open_bubble_dialog(ov, slots[idx_s], _on_saved, slot_nr=idx_s + 1, all_slots=slots)
+
+        def _sync_slot_combos():
+            bubble_plugins.reload_plugins()
+            all_plgs = bubble_plugins.list_plugins()
+            for idx_s, cmb_s in enumerate(slot_combos):
+                cmb_s.blockSignals(True); cmb_s.clear()
+                for pl_it in all_plgs:
+                    cmb_s.addItem(f"{tr(pl_it.name)}", pl_it.plugin_id)
+                cmb_s.addItem("⚙️ " + tr("Diese Bubble konfigurieren…"), "__cfg__")
+                cur_plg = _get_slot_plugin(slots[idx_s])
+                if cur_plg and cmb_s.findData(cur_plg.plugin_id) >= 0:
+                    cmb_s.setCurrentIndex(cmb_s.findData(cur_plg.plugin_id))
+                cmb_s.blockSignals(False)
+
+        for idx_s in range(8):
+            row_f = QFrame(); row_f.setStyleSheet("background-color: #161221; border: 1px solid #2A243B; border-radius: 8px;")
+            rl = QHBoxLayout(row_f); rl.setContentsMargins(8, 4, 8, 4); rl.setSpacing(6)
+            dl = QLabel(f"#{idx_s+1} {dirs[idx_s].replace('&', '&&')}"); dl.setFixedWidth(115); dl.setStyleSheet("font-size: 11px; font-weight: 700; color: #C084FC; border: none;"); rl.addWidget(dl)
+            cmb_s = QComboBox(); cmb_s.setMinimumHeight(30); slot_combos.append(cmb_s); rl.addWidget(cmb_s, 1)
+            def _on_slot_plg_chg(ix, s_i=idx_s, c_s=cmb_s):
+                pid_sel = c_s.itemData(ix)
+                if pid_sel == "__cfg__":
+                    _sync_slot_combos(); _pick(s_i); _edit_slot_idx(s_i); return
+                new_sl = bubble_plugins.to_orbit_slot(pid_sel)
+                if new_sl:
+                    slots[s_i].clear(); slots[s_i].update(new_sl)
+                    _pick(s_i); pad.refresh_gauge(); pad.update()
+            cmb_s.currentIndexChanged.connect(_on_slot_plg_chg)
+            cfg_b = QPushButton("⚙️"); cfg_b.setObjectName("SecondaryBtn"); cfg_b.setFixedSize(30, 30); cfg_b.setToolTip(tr("Slot & Bubble-Plugin konfigurieren"))
+            cfg_b.clicked.connect(lambda _, s_i=idx_s: (_pick(s_i), _edit_slot_idx(s_i))); rl.addWidget(cfg_b)
+            def _bind_row_click(rf=row_f, s_i=idx_s):
+                orig_p = rf.mousePressEvent
+                rf.mousePressEvent = lambda ev, idx=s_i, op=orig_p: (_pick(idx), op(ev) if op else None)
+            _bind_row_click()
+            slot_rows.append(row_f); slot_vl.addWidget(row_f)
+        _sync_slot_combos()
+
         def _pick(i):
-            dlbl.setText(f"Bubble {i+1}: {tr(dirs[i])}")
-            ie.blockSignals(True); le.blockSignals(True); ae.blockSignals(True)
-            ie.setText(slots[i].get("icon", "•")); le.setText(slots[i].get("label", "")); ae.setText(slots[i].get("action", ""))
-            idx = pre.findData(slots[i].get("action", "")); pre.blockSignals(True); pre.setCurrentIndex(idx if idx > 0 else 0); pre.blockSignals(False)
-            ie.blockSignals(False); le.blockSignals(False); ae.blockSignals(False); _upd_tip(slots[i].get("action", ""), slots[i])
-        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked(), chk_col.isChecked(), hex_ed.text().strip()); body.addWidget(pad)
+            pad.sel = i; pad.update(); _hl_slot_row(i)
+        def _apply_plugin_to_slot(pid, cfg=None):
+            new_sl = bubble_plugins.to_orbit_slot(pid, cfg)
+            if not new_sl: return
+            slots[pad.sel].clear(); slots[pad.sel].update(new_sl)
+            _sync_slot_combos(); pad.refresh_gauge(); pad.update()
+        brw_btn.clicked.connect(lambda: self._open_bubble_browser(ov, lambda pid, cfg=None: (_apply_plugin_to_slot(pid, cfg), _sync_slot_combos()), initial_slot=slots[pad.sel] if 0 <= pad.sel < len(slots) else None))
+        def _pad_ctx_menu(idx, gpos):
+            it = slots[idx]; plg = _get_slot_plugin(it)
+            m = QMenu(ov)
+            t_act = m.addAction(f"✦ Slot #{idx+1}: {tr(plg.name if plg else (it.get('label') or f'Bubble {idx+1}'))}"); t_act.setEnabled(False)
+            m.addSeparator()
+            a_cfg = m.addAction("⚙️ " + tr("Slot & Bubble konfigurieren…"))
+            a_brw = m.addAction("🧩 " + tr("Aus Bubble-Browser ersetzen…"))
+            ch = m.exec(gpos)
+            if ch == a_cfg: _edit_slot_idx(idx)
+            elif ch == a_brw: self._open_bubble_browser(ov, lambda pid, cfg=None: (_apply_plugin_to_slot(pid, cfg), _sync_slot_combos()), initial_slot=slots[idx] if 0 <= idx < len(slots) else None)
+        pad = orbit_ring.OrbitVisualPad(slots, _pick, chk_lbl.isChecked(), chk_col.isChecked(), hex_ed.text().strip(), on_context_menu=_pad_ctx_menu, on_double_click=_edit_slot_idx); body.addWidget(pad)
         chk_col.toggled.connect(lambda v: (setattr(pad, "use_sys_color", v), pad.update())); hex_ed.textChanged.connect(lambda v: (setattr(pad, "custom_color", v.strip()), pad.update()))
         chk_lbl.toggled.connect(lambda v: (setattr(pad, "show_labels", v), pad.update()))
-        ie.textChanged.connect(lambda v: (slots[pad.sel].update({"icon": v}), pad.update()))
-        le.textChanged.connect(lambda v: (slots[pad.sel].update({"label": v}), pad.update()))
-        ae.textChanged.connect(lambda v: (slots[pad.sel].update({"action": v}), _upd_tip(v, slots[pad.sel]), pad.refresh_gauge()))
-        wm_cb.currentIndexChanged.connect(lambda i: slots[pad.sel].update({"wheel_mode": wm_cb.itemData(i)}))
-        pre.currentIndexChanged.connect(lambda i: (ae.setText(pre.itemData(i)), ie.setText("vec:track_skip") if pre.itemData(i) == "sys_track_skip" else None) if i > 0 else None)
         body.addLayout(ctrl, 1); cl.addLayout(body)
         br = QHBoxLayout(); br.addStretch()
         def _reload_prof(pn):
-            slots[:] = _get_slots(pn); pad.slots = slots; pad.update(); _fill_presets(pn); _pick(pad.sel)
+            slots[:] = _get_slots(pn); pad.slots = slots; pad.update(); _sync_slot_combos(); _pick(pad.sel)
             _pdn = self.config["profiles"].get(pn, {})
             cv = _pdn.get("orbit_centers", {}).get(slot_k) or _pdn.get("orbit_center") or (self.config.get("orbit_centers", {}).get(slot_k, "") if pn == "Global (Standard)" else "")
             ce.setText(cv); _cin = ce_cb.findData(cv); ce_cb.setCurrentIndex(_cin if _cin >= 0 else 0); st_n = _get_style(pn); chk_lbl.setChecked(st_n["show_labels"]); chk_osd.setChecked(st_n["show_osd"]); chk_col.setChecked(st_n["sys_color"]); hex_ed.setText(st_n["custom_color"])
@@ -1384,7 +1913,7 @@ class LitioOptionlessWindow(QMainWindow):
             if "show_osd" in td: chk_osd.setChecked(td.get("show_osd", True))
             if "sys_color" in td: chk_col.setChecked(td.get("sys_color", False))
             if "custom_color" in td: hex_ed.setText(td.get("custom_color", ""))
-            pad.slots = slots; pad.update(); _pick(pad.sel)
+            pad.slots = slots; pad.update(); _sync_slot_combos(); _pick(pad.sel)
         def _save_user_tpl():
             cur_d = tpl_cb.currentData(); def_nm = cur_d[1] if cur_d else ""
             tname, ok = self._ask_text(tr("Orbit-Vorlage speichern"), tr("Name (Systemvorlagen-Name = Systemvorlage anpassen, neuer Name = eigene Vorlage):"), default=def_nm)
@@ -1422,7 +1951,7 @@ class LitioOptionlessWindow(QMainWindow):
             trg.setdefault("buttons", {})[slot_k] = "orbit_ring"
             self._save_cfg()
             if hasattr(self, "on_slot_selected"): self.on_slot_selected(slot_k)
-            ov.deleteLater()
+            ov.accept()
             self._show_toast(tr("✓ Orbit für „{t}“ übernommen.").format(t=ACTION_LABELS.get(slot_k, slot_k)))
         sb = QPushButton(tr("Für „{t}“ übernehmen").format(t=ACTION_LABELS.get(slot_k, slot_k))); sb.setObjectName("AccentBtn"); sb.clicked.connect(_save)
         cb = QPushButton(tr("Abbrechen")); cb.setObjectName("SecondaryBtn"); cb.clicked.connect(ov.deleteLater)
@@ -1443,7 +1972,7 @@ class LitioOptionlessWindow(QMainWindow):
         _sel("up")
         def _chg(txt): self.gest_values[pad.sel_dir] = txt.strip(); pad.set_values(self.gest_values)
         pre.currentIndexChanged.connect(lambda i: ded.setText(pre.itemData(i)) if i > 0 else None); ded.textChanged.connect(_chg); _sel(pad.sel_dir)
-        foot = QHBoxLayout(); foot.addStretch(); no_b = QPushButton(tr("Abbrechen")); no_b.setObjectName("SecondaryBtn"); no_b.clicked.connect(ov.deleteLater); foot.addWidget(no_b); ok_b = QPushButton(tr("Speichern")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(lambda: (self.save_current_slot(), ov.deleteLater())); foot.addWidget(ok_b); cl.addLayout(foot); ov.show()
+        foot = QHBoxLayout(); foot.addStretch(); no_b = QPushButton(tr("Abbrechen")); no_b.setObjectName("SecondaryBtn"); no_b.clicked.connect(ov.deleteLater); foot.addWidget(no_b); ok_b = QPushButton(tr("Speichern")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(lambda: (self.save_current_slot(), ov.accept())); foot.addWidget(ok_b); cl.addLayout(foot); ov.show()
     def build_scroll_tab(self):
         p = QWidget(); l = QVBoxLayout(p); l.setContentsMargins(28, 24, 28, 24); c = QFrame(); c.setObjectName("Card"); cl = QVBoxLayout(c); cl.setContentsMargins(24, 22, 24, 22); cl.setSpacing(16)
         h = QLabel(tr("Zeigen & Scrollen")); h.setStyleSheet("font-size: 17px; font-weight: 700; color: #C084FC;"); cl.addWidget(h)
@@ -1676,21 +2205,73 @@ class LitioOptionlessWindow(QMainWindow):
     def closeEvent(self, ev):
         ev.ignore(); self.hide()
 if __name__ == "__main__":
+    if "--edit-slot-file" in sys.argv:
+        fp = sys.argv[sys.argv.index("--edit-slot-file") + 1]
+        app = QApplication(sys.argv); app.setApplicationName("LiTiO"); app.setStyleSheet(STYLESHEET)
+        w = LitioOptionlessWindow()
+        try:
+            payload = json.load(open(fp, encoding="utf-8"))
+            slot_d = payload.get("slot", {})
+            def _save_back(new_sl):
+                payload["slot"] = new_sl
+                json.dump(payload, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+                pf = payload.get("profiles_file")
+                if pf and os.path.exists(pf):
+                    cfg = json.load(open(pf, encoding="utf-8"))
+                    p_name, b_slot, s_idx = payload.get("profile"), payload.get("btn_slot"), int(payload.get("idx", -1))
+                    pdata = cfg.get("profiles", {}).get(p_name, {})
+                    lst = pdata.get("buttons", {}).get(b_slot, {}).get("orbit_slots") or pdata.get("orbit", {}).get("slots") or []
+                    if 0 <= s_idx < len(lst):
+                        lst[s_idx].clear(); lst[s_idx].update(new_sl)
+                        json.dump(cfg, open(pf, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+            w.open_single_bubble_dialog(slot_d, _save_back)
+        except Exception as ex:
+            print("EDIT_SLOT_ERR:", ex, file=sys.stderr)
+        sys.exit(0)
     import socket
     from PyQt6.QtCore import QSocketNotifier
     _lock_sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     try:
         _lock_sock.bind("\0litio_optionless_single_instance")
     except OSError:
-        try: _lock_sock.sendto(b"show", "\0litio_optionless_single_instance")
+        msg = f"bubble_cfg:{sys.argv[sys.argv.index('--bubble-cfg') + 1]}".encode() if "--bubble-cfg" in sys.argv else b"show"
+        try: _lock_sock.sendto(msg, "\0litio_optionless_single_instance")
         except Exception: pass
         sys.exit(0)
     app = QApplication(sys.argv); app.setApplicationName("LiTiO"); app.setDesktopFileName("litio-optionless"); app.setStyleSheet(STYLESHEET); w = LitioOptionlessWindow()
     _sn = QSocketNotifier(_lock_sock.fileno(), QSocketNotifier.Type.Read, app)
-    def _on_wake():
-        try: _lock_sock.recv(64)
+    def _open_b_idx(b_idx):
+        try: w.config = json.load(open(PROFILES_FILE, encoding="utf-8"))
         except Exception: pass
+        profs = w.config.get("profiles", {})
+        ap = w.current_profile if w.current_profile in profs else next(iter(profs), "Global (Standard)")
+        pdata = profs.get(ap, {})
+        sl_list = pdata.get("orbit", {}).get("slots") or pdata.get("buttons", {}).get(w.current_slot, {}).get("orbit_slots") or []
+        if 0 <= b_idx < len(sl_list):
+            def _on_s(new_sl):
+                sl_list[b_idx].clear(); sl_list[b_idx].update(new_sl)
+                json.dump(w.config, open(PROFILES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+            w.open_single_bubble_dialog(sl_list[b_idx], _on_s)
+    def _on_wake():
+        try: raw = _lock_sock.recv(64).decode()
+        except Exception: raw = "show"
+        if raw.startswith("bubble_cfg:"):
+            try: _open_b_idx(int(raw.split(":", 1)[1]))
+            except Exception: pass
+            return
         w.showNormal(); w._center_on_screen(); w.raise_(); w.activateWindow()
     _sn.activated.connect(_on_wake)
+    if "--bubble-cfg" in sys.argv:
+        try:
+            b_idx = int(sys.argv[sys.argv.index("--bubble-cfg") + 1])
+            ap = w.config.get("active_profile", "Standard")
+            sl_list = w.config.get("profiles", {}).get(ap, {}).get("orbit", {}).get("slots", [])
+            if 0 <= b_idx < len(sl_list):
+                def _on_s(new_sl):
+                    sl_list[b_idx].clear(); sl_list[b_idx].update(new_sl); w.save_config()
+                w.open_single_bubble_dialog(sl_list[b_idx], _on_s)
+        except Exception:
+            pass
+        sys.exit(0)
     if "--minimized" not in sys.argv: w.show(); w._center_on_screen()
     sys.exit(app.exec())

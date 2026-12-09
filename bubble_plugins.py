@@ -438,14 +438,18 @@ def get_wheel_classes():
             res[pid] = spec
     return res
 
+_EPHEMERAL_VISUAL_KEYS = ("visual_style", "outline_scale_ticks", "comp_outline_scroll", "comp_outline_thumb", "comp_center", "outer_ring_wheel", "outer_ring_thumbwheel", "trigger_thumbwheel")
+
 def to_orbit_slot(plugin_id, overrides=None):
     plg = get_plugin(plugin_id)
     if not plg:
         return None
     slot = {"icon": plg.default_icon, "label": plg.default_label, "action": plg.primary_action, "plugin_id": plg.plugin_id}
-    for field in plg.config_schema():
-        if "default" in field and field.get("key"):
+    for field in getattr(plg, "schema", []) or []:
+        if "default" in field and field.get("key") and field["key"] not in _EPHEMERAL_VISUAL_KEYS:
             slot[field["key"]] = field["default"]
     if overrides:
-        slot.update({k: v for k, v in overrides.items() if v is not None})
+        for k, v in overrides.items():
+            if v is not None and k not in _EPHEMERAL_VISUAL_KEYS:
+                slot[k] = v
     return slot

@@ -178,7 +178,7 @@ def _draw_media_target_ring(p, bx, by, rb, item):
                QPointF(bx + math.cos(ptr_rad) * (r_knob * 0.92), by + math.sin(ptr_rad) * (r_knob * 0.92)))
     p.setPen(Qt.PenStyle.NoPen); p.setBrush(active_col)
     p.drawEllipse(QPointF(bx + math.cos(ptr_rad) * r_seg, by + math.sin(ptr_rad) * r_seg), 3.6, 3.6)
-    ico = QIcon.fromTheme(icon_name)
+    ico = _find_icon_file([icon_name, f"{icon_name}-browser", f"org.mozilla.{icon_name}"]) if "_find_icon_file" in globals() else QIcon.fromTheme(icon_name)
     if not ico.isNull() and choices[cur_i]:
         sz = int(r_knob * 0.72)
         p.drawPixmap(int(bx - sz * 0.5), int(by - sz * 0.5), ico.pixmap(sz, sz))
@@ -1536,6 +1536,9 @@ class OrbitRingOverlay(QWidget):
 
         if not getattr(self, "show_labels", True): return
         lf = QFont("Sans", 9, QFont.Weight.Bold); lf.setItalic(True); p.setFont(lf)
+        for bx, by, rb, act, item in b_pos:
+            if item.get("plugin_id") == "media_target" or item.get("action") in ("media_target_cycle", "media_target_next", "media_target_prev"):
+                _draw_media_target_ring(p, bx, by, rb, item)
         for bx, by, rb, act, item in b_pos:
             lbl = i18n.tr(item.get("label", "")); lr = QRectF(max(4.0, min(304.0, bx - 66)), by + rb - 15, 132, 30)
             p.setPen(QColor("#0B0812"))
