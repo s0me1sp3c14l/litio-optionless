@@ -654,8 +654,7 @@ def open_bubble_dialog(parent, slot_item, on_save, slot_nr=None, all_slots=None)
         if _snap_cfg() != _saved_snap[0]:
             mb = QMessageBox(dlg)
             mb.setWindowTitle(tr("Ungespeicherte Bubble-Änderungen"))
-            mb.setText(tr("Du hast Änderungen an dieser Bubble vorgenommen.
-Sollen diese übernommen oder verworfen werden, bevor zur nächsten Bubble gewechselt wird?"))
+            mb.setText(tr("Du hast Änderungen an dieser Bubble vorgenommen.\nSollen diese übernommen oder verworfen werden, bevor zur nächsten Bubble gewechselt wird?"))
             mb.setIcon(QMessageBox.Icon.Question)
             b_save = mb.addButton("✓ " + tr("Übernehmen & Wechseln"), QMessageBox.ButtonRole.AcceptRole)
             b_disc = mb.addButton(tr("Verwerfen & Wechseln"), QMessageBox.ButtonRole.DestructiveRole)
