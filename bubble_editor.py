@@ -355,9 +355,17 @@ def open_bubble_dialog(parent, slot_item, on_save, slot_nr=None, all_slots=None)
     draft_cfg.update(slot_item)
     p = cur_p[0]
     global _ACTIVE_EDITOR_DLG
+    _clean_incoming = {k: v for k, v in (slot_item or {}).items() if not str(k).startswith("_")}
+    _inc_idx = int(slot_item.get("_slot_idx", (slot_nr - 1) if slot_nr else 0))
+    _inc_btn = str(slot_item.get("_btn_slot", "default") or "default")
+    _switch_payload = {"cmd": "SWITCH", "slot_idx": _inc_idx, "btn_slot": _inc_btn, "slot_item": _clean_incoming}
     if _ACTIVE_EDITOR_DLG is not None:
         try:
-            _ACTIVE_EDITOR_DLG.show(); _ACTIVE_EDITOR_DLG.raise_(); _ACTIVE_EDITOR_DLG.activateWindow()
+            sw_fn = getattr(_ACTIVE_EDITOR_DLG, "_request_slot_switch", None)
+            if callable(sw_fn):
+                sw_fn(_switch_payload, on_save_override=on_save)
+            else:
+                _ACTIVE_EDITOR_DLG.show(); _ACTIVE_EDITOR_DLG.raise_(); _ACTIVE_EDITOR_DLG.activateWindow()
             return
         except Exception:
             _ACTIVE_EDITOR_DLG = None
@@ -367,7 +375,7 @@ def open_bubble_dialog(parent, slot_item, on_save, slot_nr=None, all_slots=None)
     except OSError:
         try:
             _ping = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-            _ping.sendto(b"RAISE", "\0litio_bubble_ed_singleton")
+            _ping.sendto(json.dumps(_switch_payload, ensure_ascii=False).encode("utf-8"), "\0litio_bubble_ed_singleton")
             _ping.close()
         except Exception:
             pass
@@ -377,8 +385,17 @@ def open_bubble_dialog(parent, slot_item, on_save, slot_nr=None, all_slots=None)
         from PyQt6.QtCore import QSocketNotifier
         _sn = QSocketNotifier(int(_proc_lock.fileno()), QSocketNotifier.Type.Read, dlg)
         def _on_raise(_fd):
-            try: _proc_lock.recv(64)
+            raw_b = b""
+            try: raw_b = _proc_lock.recv(65535)
             except Exception: pass
+            sw_fn = getattr(dlg, "_request_slot_switch", None)
+            if raw_b and callable(sw_fn):
+                try:
+                    msg = json.loads(raw_b.decode("utf-8"))
+                    if isinstance(msg, dict) and msg.get("cmd") == "SWITCH":
+                        sw_fn(msg); return
+                except Exception:
+                    pass
             dlg.show(); dlg.raise_(); dlg.activateWindow()
         _sn.activated.connect(_on_raise)
     except Exception:
@@ -574,13 +591,88 @@ def open_bubble_dialog(parent, slot_item, on_save, slot_nr=None, all_slots=None)
     _rebuild_all()
     br = QHBoxLayout(); br.addStretch()
     cn_b = QPushButton(tr("Abbrechen")); cn_b.setObjectName("SecondaryBtn"); cn_b.clicked.connect(dlg.reject); br.addWidget(cn_b)
-    def _save_it():
+    def _snap_cfg():
+        return {k: copy.deepcopy(v) for k, v in draft_cfg.items() if not str(k).startswith("_")}
+    _active_ctx = {"idx": int(slot_item.get("_slot_idx", slot_nr - 1)), "btn": str(slot_item.get("_btn_slot", "default") or "default"), "on_save": on_save}
+    _saved_snap = [_snap_cfg()]
+
+    def _commit_current(close_after=True):
         clean = {k: v for k, v in draft_cfg.items() if not str(k).startswith("_")}
         if clean.get("base_action") and clean["base_action"] != "default": clean["action"] = clean["base_action"]
         pl_a = cur_p[0]; new_sl = (bubble_plugins.to_orbit_slot(pl_a.plugin_id, clean) if pl_a else clean) or clean
         if clean.get("icon"):
             new_sl["icon"] = clean["icon"]; new_sl["custom_icon"] = clean["icon"]
-        on_save(new_sl); _notify_orbit_reload(slot_item.get("_slot_idx", slot_nr - 1), new_sl); dlg.accept()
+        new_sl["_slot_idx"] = _active_ctx["idx"]
+        new_sl["_btn_slot"] = _active_ctx["btn"]
+        _active_ctx["on_save"](new_sl)
+        _notify_orbit_reload(_active_ctx["idx"], new_sl)
+        _saved_snap[0] = _snap_cfg()
+        if close_after:
+            dlg.accept()
+
+    def _apply_switch(payload, on_save_override=None):
+        new_it = dict(payload.get("slot_item") or {})
+        new_idx = int(payload.get("slot_idx", 0))
+        new_btn = str(payload.get("btn_slot", "default") or "default")
+        if callable(on_save_override):
+            _active_ctx["on_save"] = on_save_override
+        _active_ctx["idx"] = new_idx
+        _active_ctx["btn"] = new_btn
+        bubble_plugins.reload_plugins()
+        pl_n = bubble_plugins.get_plugin(new_it.get("plugin_id", "")) or bubble_plugins.get_plugin_for_action(new_it.get("action", ""))
+        cur_p[0] = pl_n
+        draft_cfg.clear()
+        if pl_n: draft_cfg.update(pl_n.default_config())
+        draft_cfg.update(new_it)
+        draft_cfg["_slot_idx"] = new_idx
+        draft_cfg["_btn_slot"] = new_btn
+        d_title.setText(f"Slot #{new_idx + 1}")
+        dlg.setWindowTitle(f"⚙️ {tr(pl_n.name if pl_n else new_it.get('label', 'Bubble'))} – {tr('Bubble-Konfiguration')}")
+        fn_cmb.blockSignals(True)
+        if pl_n and fn_cmb.findData(pl_n.plugin_id) >= 0:
+            fn_cmb.setCurrentIndex(fn_cmb.findData(pl_n.plugin_id))
+        fn_cmb.blockSignals(False)
+        lbl_ed.blockSignals(True)
+        lbl_ed.setText(str(draft_cfg.get("label") or (pl_n.default_label if pl_n else "")))
+        lbl_ed.blockSignals(False)
+        ico_v = draft_cfg.get("icon") or (pl_n.default_icon if pl_n else "")
+        ico_cmb.blockSignals(True)
+        if ico_v and ico_cmb.findData(ico_v) >= 0:
+            ico_cmb.setCurrentIndex(ico_cmb.findData(ico_v))
+        ico_cmb.blockSignals(False)
+        _rebuild_all()
+        _saved_snap[0] = _snap_cfg()
+        dlg.show(); dlg.raise_(); dlg.activateWindow()
+
+    def _request_slot_switch(payload, on_save_override=None):
+        dlg.show(); dlg.raise_(); dlg.activateWindow()
+        new_idx = int(payload.get("slot_idx", 0))
+        new_btn = str(payload.get("btn_slot", "default") or "default")
+        if new_idx == _active_ctx["idx"] and new_btn == _active_ctx["btn"] and _snap_cfg() == _saved_snap[0]:
+            if callable(on_save_override): _active_ctx["on_save"] = on_save_override
+            return
+        if _snap_cfg() != _saved_snap[0]:
+            mb = QMessageBox(dlg)
+            mb.setWindowTitle(tr("Ungespeicherte Bubble-Änderungen"))
+            mb.setText(tr("Du hast Änderungen an dieser Bubble vorgenommen.
+Sollen diese übernommen oder verworfen werden, bevor zur nächsten Bubble gewechselt wird?"))
+            mb.setIcon(QMessageBox.Icon.Question)
+            b_save = mb.addButton("✓ " + tr("Übernehmen & Wechseln"), QMessageBox.ButtonRole.AcceptRole)
+            b_disc = mb.addButton(tr("Verwerfen & Wechseln"), QMessageBox.ButtonRole.DestructiveRole)
+            b_canc = mb.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+            mb.setStyleSheet(EDITOR_CSS)
+            mb.exec()
+            clicked = mb.clickedButton()
+            if clicked == b_canc or clicked is None:
+                return
+            if clicked == b_save:
+                _commit_current(close_after=False)
+        _apply_switch(payload, on_save_override=on_save_override)
+
+    dlg._request_slot_switch = _request_slot_switch
+
+    def _save_it():
+        _commit_current(close_after=True)
     ok_b = QPushButton(tr("✓ Einstellungen übernehmen")); ok_b.setObjectName("AccentBtn"); ok_b.clicked.connect(_save_it); br.addWidget(ok_b)
     vl.addLayout(br)
     scr_g = (QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()).availableGeometry()
@@ -600,22 +692,24 @@ if __name__ == "__main__":
     def _save_slot(new_sl):
         if not os.path.exists(pf): return
         cfg = json.load(open(pf, encoding="utf-8"))
+        cur_idx = int(new_sl.get("_slot_idx", idx))
+        cur_btn = str(new_sl.get("_btn_slot") or bslot_cli or "default")
         clean_sl = {k: v for k, v in new_sl.items() if not str(k).startswith("_")}
-        btn_k = bslot_cli if bslot_cli and bslot_cli != "default" else ""
+        btn_k = cur_btn if cur_btn and cur_btn != "default" else ""
         def _patch_profs(pmap):
             for pdata in (pmap or {}).values():
                 if not isinstance(pdata, dict): continue
                 orings = pdata.get("orbit_rings")
                 if isinstance(orings, dict):
-                    if btn_k and isinstance(orings.get(btn_k), list) and idx < len(orings[btn_k]):
-                        orings[btn_k][idx] = dict(clean_sl)
+                    if btn_k and isinstance(orings.get(btn_k), list) and cur_idx < len(orings[btn_k]):
+                        orings[btn_k][cur_idx] = dict(clean_sl)
                     elif not btn_k:
                         for rlist in orings.values():
-                            if isinstance(rlist, list) and idx < len(rlist):
-                                rlist[idx] = dict(clean_sl)
+                            if isinstance(rlist, list) and cur_idx < len(rlist):
+                                rlist[cur_idx] = dict(clean_sl)
                 oring = pdata.get("orbit_ring")
-                if isinstance(oring, list) and idx < len(oring):
-                    oring[idx] = dict(clean_sl)
+                if isinstance(oring, list) and cur_idx < len(oring):
+                    oring[cur_idx] = dict(clean_sl)
         _patch_profs(cfg.get("profiles"))
         for dprofs in (cfg.get("device_profiles") or {}).values():
             _patch_profs(dprofs)

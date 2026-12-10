@@ -2123,18 +2123,26 @@ class LitioOptionlessWindow(QMainWindow):
         if src_uid not in dp: return
         src = copy.deepcopy(dp[src_uid]); old_dst = copy.deepcopy(dp.get(dst_uid, {}))
         dst_is_mx4 = dst_uid.startswith("MX Master 4")
+        _MX4_SLOT_KEYS = ("haptic_pattern", "haptic_intensity", "haptic_strength", "haptic_feedback", "mx4_haptic")
         for pname, pd in src.items():
             old_pd = old_dst.get(pname, {})
             if not dst_is_mx4:
-                pd.get("buttons", {}).pop("haptic_panel", None); pd.get("gestures", {}).pop("haptic_panel", None)
-                pd.get("orbit_rings", {}).pop("haptic_panel", None); pd.get("orbit_styles", {}).pop("haptic_panel", None)
+                for sec in ("buttons", "gestures", "orbit_rings", "orbit_styles", "orbit_centers"):
+                    if isinstance(pd.get(sec), dict):
+                        pd[sec].pop("haptic_panel", None)
                 pd.pop("hover_haptic", None)
+                for ring_slots in pd.get("orbit_rings", {}).values():
+                    if isinstance(ring_slots, list):
+                        for sl_it in ring_slots:
+                            if isinstance(sl_it, dict):
+                                for hk in _MX4_SLOT_KEYS:
+                                    sl_it.pop(hk, None)
             else:
-                for sec in ("buttons", "gestures", "orbit_rings", "orbit_styles"):
+                for sec in ("buttons", "gestures", "orbit_rings", "orbit_styles", "orbit_centers"):
                     if "haptic_panel" not in pd.get(sec, {}) and "haptic_panel" in old_pd.get(sec, {}):
-                        pd.setdefault(sec, {})["haptic_panel"] = old_pd[sec]["haptic_panel"]
+                        pd.setdefault(sec, {})["haptic_panel"] = copy.deepcopy(old_pd[sec]["haptic_panel"])
                 if "hover_haptic" in old_pd and not src_uid.startswith("MX Master 4"):
-                    pd["hover_haptic"] = old_pd["hover_haptic"]
+                    pd["hover_haptic"] = copy.deepcopy(old_pd["hover_haptic"])
         dp[dst_uid] = src
     def apply_profiles_to_all_devices(self):
         cur_u = self.active_dev.get("uid") or self.active_dev["name"]
